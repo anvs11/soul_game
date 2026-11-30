@@ -119,7 +119,7 @@ namespace Game.UI
 
             var panel = Rect("Content", background);
             panel.sizeDelta = new Vector2(880, 540);
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var font = UiFont.Default;
             titleLabel = Label("Title", panel, font, Title, 44, new Vector2(0, 160), new Vector2(840, 80));
             descriptionLabel = Label("Description", panel, font, Description, 25, new Vector2(0, 55), new Vector2(840, 140));
             status = Label("Status", panel, font, "", 20, new Vector2(0, -70), new Vector2(840, 95));

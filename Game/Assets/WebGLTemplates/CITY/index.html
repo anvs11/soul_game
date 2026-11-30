@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CITY</title>
+  <style>
+    html, body { margin: 0; background: #0e1719; color: #f1f6f2; }
+    body { min-height: 100dvh; display: grid; place-items: center; font: 17px system-ui, sans-serif; }
+    main { position: relative; width: min(100vw, calc(100dvh * 16 / 9)); aspect-ratio: 16 / 9; }
+    canvas { display: block; width: 100%; height: 100%; background: #0e1719; }
+    #loading { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; }
+    #loading[hidden], [hidden] { display: none; }
+    progress { width: min(240px, 60vw); margin: auto; accent-color: #43b99e; }
+    #notice { position: absolute; inset: auto 1rem 1rem; padding: 0.75rem; background: #3d2225; }
+  </style>
+</head>
+<body>
+  <main>
+    <canvas id="city" tabindex="0" aria-label="CITY"></canvas>
+    <div id="loading" role="status">
+      <span>Загрузка CITY</span>
+      <progress id="progress" max="1" value="0" aria-label="Ход загрузки"></progress>
+    </div>
+    <div id="notice" role="alert" hidden></div>
+  </main>
+  <script>
+    const canvas = document.getElementById("city");
+    const loading = document.getElementById("loading");
+    const progress = document.getElementById("progress");
+    const notice = document.getElementById("notice");
+    const build = "Build/";
+    const loader = document.createElement("script");
+
+    function showFailure(message) {
+      console.error(message);
+      loading.hidden = true;
+      notice.textContent = "Не удалось запустить CITY. Перезагрузите страницу.";
+      notice.hidden = false;
+    }
+
+    loader.src = build + "{{{ LOADER_FILENAME }}}";
+    loader.onerror = () => showFailure("CITY loader unavailable");
+    loader.onload = () => {
+      createUnityInstance(canvas, {
+        dataUrl: build + "{{{ DATA_FILENAME }}}",
+        frameworkUrl: build + "{{{ FRAMEWORK_FILENAME }}}",
+        codeUrl: build + "{{{ CODE_FILENAME }}}",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: "CITY",
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        autoSyncPersistentDataPath: true,
+        showBanner: (message, type) => {
+          if (type === "error") showFailure(message);
+          else console.warn(message);
+        }
+      }, value => { progress.value = value; }).then(() => {
+        loading.hidden = true;
+        performance.mark("city-player-ready");
+      }).catch(showFailure);
+    };
+    document.body.appendChild(loader);
+  </script>
+</body>
+</html>

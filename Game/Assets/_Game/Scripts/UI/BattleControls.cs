@@ -95,7 +95,7 @@ namespace Game.UI
         private static void TextLabel(RectTransform parent,string label)
         {
             var rect=Rect("Label",parent);Stretch(rect);var text=rect.gameObject.AddComponent<Text>();
-            text.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");text.text=label;text.fontSize=23;text.alignment=TextAnchor.MiddleCenter;text.color=Color.white;text.raycastTarget=false;
+            text.font=UiFont.Default;text.text=label;text.fontSize=23;text.alignment=TextAnchor.MiddleCenter;text.color=Color.white;text.raycastTarget=false;
         }
     }
 }

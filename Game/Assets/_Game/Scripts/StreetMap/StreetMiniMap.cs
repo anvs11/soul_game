@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Game.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -34,7 +35,7 @@ namespace Game.StreetMap
             }
             marker=Paint("You",screen.Player.transform.position,new Vector2(2,2),Color.yellow).rectTransform;
             var label=Rect("Legend",map); label.anchorMin=label.anchorMax=new Vector2(.5f,0);label.anchoredPosition=new Vector2(0,-12);label.sizeDelta=new Vector2(280,24);
-            var text=label.gameObject.AddComponent<Text>();text.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");text.fontSize=14;text.color=Color.white;text.text="Карта · жёлтая точка — вы";text.alignment=TextAnchor.MiddleCenter;text.raycastTarget=false;
+            var text=label.gameObject.AddComponent<Text>();text.font=UiFont.Default;text.fontSize=14;text.color=Color.white;text.text="Карта · жёлтая точка — вы";text.alignment=TextAnchor.MiddleCenter;text.raycastTarget=false;
         }
         public static Vector2 Project(Vector2 world) => (world-StreetMapLayout.CameraBounds.center)*2.4f;
         private Vector2 ProjectPosition(Vector2 world) => (world - source.MiniMapBounds.center) * 2.4f;

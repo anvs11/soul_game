@@ -105,7 +105,7 @@ namespace Game.UI
         internal static Text Label(string name, Transform parent, Vector2 position, Vector2 size, int fontSize)
         {
             var text = Rect(name, parent, position, size).gameObject.AddComponent<Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.font = UiFont.Default;
             text.fontSize = fontSize;
             text.alignment = TextAnchor.MiddleCenter;
             text.color = new Color(.95f, .93f, .88f);

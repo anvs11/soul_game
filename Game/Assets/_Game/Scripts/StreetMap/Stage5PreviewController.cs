@@ -244,7 +244,7 @@ namespace Game.StreetMap
             sign.transform.SetParent(parent, true);
             sign.transform.position = position;
             var text = sign.AddComponent<TextMesh>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.font = UiFont.Default;
             var renderer = sign.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = text.font.material;
             renderer.sortingOrder = 3;
