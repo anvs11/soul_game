@@ -12,6 +12,7 @@ namespace Game.Input
         private InputActionMap map;
         private InputAction move, attack, switchWeapon, interact, pause, dodge, npc, backpack;
         private bool npcEnabled, visitingNpc, npcDialog;
+        private bool backpackShortcut;
         private Func<bool> atNpcPassage;
         private int sampledFrame = -1;
         private int inputResetFrame = -1;
@@ -61,7 +62,8 @@ namespace Game.Input
             bool tabDown = Keyboard.current?.tabKey.isPressed == true;
             bool tabPressed = tabDown && !tabHeld;
             tabHeld = tabDown;
-            bool openBackpack = npcEnabled && sampledFrame != inputResetFrame && backpack?.WasPressedThisFrame() == true;
+            bool openBackpack = (npcEnabled || backpackShortcut) && sampledFrame != inputResetFrame &&
+                backpack?.WasPressedThisFrame() == true;
             bool npcPressed = npcEnabled && !openBackpack && sampledFrame != inputResetFrame &&
                 (tabPressed || npc?.WasPressedThisFrame() == true || (passage && attack.WasPressedThisFrame()));
             bool canAttack = !visitingNpc && !npcDialog && !npcPressed && !passage && !openBackpack;
@@ -81,6 +83,8 @@ namespace Game.Input
         }
 
         internal void SetNpcPassage(Func<bool> predicate) => atNpcPassage = predicate;
+
+        internal void SetBackpackShortcut(bool enabled) => backpackShortcut = enabled;
 
         private void OnApplicationFocus(bool value) { if (focused == value) return; focused = value; RefreshEnabled(); }
         private void OnApplicationPause(bool value) { if (suspended == value) return; suspended = value; RefreshEnabled(); }

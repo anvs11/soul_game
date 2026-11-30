@@ -15,6 +15,8 @@ namespace Game.StreetMap
             internal GameObject SearchOutline;
             internal int Remaining;
             internal bool Weapon;
+            internal bool CityPistol;
+            internal int? Magazine;
         }
 
         private readonly List<Stock> stock = new();
@@ -66,16 +68,19 @@ namespace Game.StreetMap
             _ => "9 мм"
         };
 
-        private void Add(CityFirearm family, Vector2 position, bool weapon, int? rounds = null)
+        private void Add(CityFirearm family, Vector2 position, bool weapon, int? rounds = null,
+            bool cityPistol = false, int? magazine = null)
         {
-            var marker = view.Tile(weapon ? Name(family) : (rounds.HasValue ? "Патроны · " : "Ящик · ") + Ammo(family), position,
+            var marker = view.Tile(weapon ? Name(family, cityPistol) : (rounds.HasValue ? "Патроны · " : "Ящик · ") + Ammo(family), position,
                 weapon ? new Vector2(.92f,.42f) : new Vector2(.55f,.42f),
                 weapon ? new Color(.88f,.67f,.33f) : new Color(.43f,.57f,.40f), 1);
             if (rounds.HasValue)
                 view.Outline("Контур патронов", position, new Vector2(.55f,.42f)).transform.SetParent(marker.transform, true);
-            stock.Add(new Stock { Family = family, Marker = marker, Weapon = weapon,
+            stock.Add(new Stock { Family = family, Marker = marker, Weapon = weapon, CityPistol = cityPistol, Magazine = magazine,
                 Remaining = rounds ?? CityAmmoBackpack.PackSize(family) });
         }
+
+        internal static string Name(CityFirearm family, bool cityPistol) => cityPistol ? "Городской пистолет" : Name(family);
 
         internal void DropAmmo(CityFirearm family, Vector2 position, int rounds) => Add(family, position, false, rounds);
 
@@ -100,7 +105,7 @@ namespace Game.StreetMap
             var item = Nearby(position);
             if (item == null) return null;
             if (item.SearchOutline != null) return "E · Обыскать полицейского";
-            return item.Weapon ? "E · Взять " + Name(item.Family) : item.Family == run.CityWeapon
+            return item.Weapon ? "E · Взять " + Name(item.Family, item.CityPistol) : item.Family == run.CityWeapon
                 ? "E · Подобрать патроны " + Ammo(item.Family)
                 : "E · В рюкзак · Патроны " + Ammo(item.Family);
         }
@@ -112,10 +117,24 @@ namespace Game.StreetMap
             if (item == null) return false;
             if (item.Weapon)
             {
-                view.EquipCityFirearm(item.Family);
+                var previous = screen.Player.ReadSnapshot();
+                var previousFamily = run.CityWeapon;
+                bool previousCityPistol = run.CityPistolUpgrade;
+                bool changesCaliber = previousFamily != item.Family;
+                int? reserve = changesCaliber ? (item.Magazine.HasValue ? 0 : (int?)null) : previous.ReserveAmmo;
+                view.EquipCityFirearm(item.Family, item.CityPistol, item.Magazine, reserve);
                 item.Marker.SetActive(false);
+                stock.Remove(item);
+                Vector2 drop = item.Marker.transform.position;
+                Add(previousFamily, drop, true, cityPistol: previousCityPistol, magazine: previous.Magazine);
+                if (changesCaliber)
+                {
+                    int stored = run.CityAmmo.Store(previousFamily, previous.ReserveAmmo);
+                    if (stored < previous.ReserveAmmo)
+                        DropAmmo(previousFamily, AmmoDropPosition(drop, position), previous.ReserveAmmo - stored);
+                }
                 screen.Feedback?.Play(CityCue.Pickup);
-                notice = Name(item.Family) + " · " + Ammo(item.Family);
+                notice = Name(item.Family, item.CityPistol) + " · " + Ammo(item.Family);
             }
             else if (item.SearchOutline != null)
             {
@@ -139,6 +158,19 @@ namespace Game.StreetMap
                 if (added > 0) screen.Feedback?.Play(CityCue.Pickup);
             }
             return true;
+        }
+
+        private static Vector2 AmmoDropPosition(Vector2 weapon, Vector2 player)
+        {
+            if ((weapon - player).sqrMagnitude >= .16f) return player;
+            int world = LayerMask.GetMask("World");
+            foreach (var direction in new[] { Vector2.right, Vector2.left, Vector2.up, Vector2.down })
+            {
+                Vector2 candidate = weapon + direction * .55f;
+                if (!Physics2D.OverlapCircle(candidate, .28f, world) &&
+                    !Physics2D.Linecast(player, candidate, world)) return candidate;
+            }
+            return player;
         }
     }
 }

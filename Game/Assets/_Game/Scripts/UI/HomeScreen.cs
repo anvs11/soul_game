@@ -30,8 +30,14 @@ namespace Game.UI
         public InputField FixedSeedInput { get; private set; }
         private RunOutcome? outcome;
         private string streetError = "";
+#if CITY_WEB_RELEASE
+        private static bool CityWebRelease => true;
+        private static bool Diagnostics => false;
+#else
+        private static bool CityWebRelease => false;
         private static bool Diagnostics => Application.isEditor ||
             Array.IndexOf(Environment.GetCommandLineArgs(), "--diagnostics") >= 0;
+#endif
         private bool HasCity => Stage5CityButton != null && boundRun.Stage5 != null;
         public InputField SeedInput { get; private set; }
         public string StreetError => streetError;
@@ -130,7 +136,7 @@ namespace Game.UI
                 bool visible = !IsShowingResult && boundRun.Phase != RunPhase.Faulted;
                 FixedStreetButton.gameObject.SetActive(visible && Diagnostics);
                 SeededStreetButton.gameObject.SetActive(visible && Diagnostics);
-                FixedSeedInput.gameObject.SetActive(visible);
+                FixedSeedInput.gameObject.SetActive(visible && !CityWebRelease);
                 FixedStreetButton.interactable = boundRun.Phase == RunPhase.Home;
                 SeededStreetButton.interactable = FixedStreetButton.interactable;
                 FixedSeedInput.interactable = FixedStreetButton.interactable;
@@ -138,7 +144,7 @@ namespace Game.UI
                 stage5ProfileButton.gameObject.SetActive(visible && Diagnostics);
                 Stage5CityButton.gameObject.SetActive(visible && Diagnostics && boundRun.Stage5 != null);
                 cityProfileButton.gameObject.SetActive(visible && boundRun.Stage5 != null);
-                cityMapButton.gameObject.SetActive(visible && boundRun.Stage5 != null);
+                cityMapButton.gameObject.SetActive(visible && boundRun.Stage5 != null && !CityWebRelease);
                 FullCityButton.gameObject.SetActive(visible && Diagnostics && boundRun.Stage5 != null);
                 Stage5PreviewButton.interactable = FixedStreetButton.interactable &&
                     Stage5PreviewProfile.For(boundRun).Scenario != PreviewProfileScenario.FutureSchema;
@@ -242,7 +248,7 @@ namespace Game.UI
                 string result = $"Подтверждено за попытку: {snapshot.LastRun?.ConfirmedCrystalsEarned ?? 0} кристаллов\n" +
                     $"Монеты при завершении: {snapshot.LastRun?.FinalCoins ?? 0} · баланс в убежище: {snapshot.Profile.ConfirmedCrystals}";
                 return boundRun.CurrentRequest.IsFullCity && outcome == RunOutcome.Victory
-                    ? result + "\nЭвакуация с крыши. Ранчо открыто."
+                    ? result + (CityWebRelease ? "\nЭвакуация с крыши." : "\nЭвакуация с крыши. Ранчо открыто.")
                     : result;
             }
             var profile = Stage5PreviewProfile.For(boundRun);

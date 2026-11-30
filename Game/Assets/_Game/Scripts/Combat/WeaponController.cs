@@ -9,6 +9,7 @@ namespace Game.Combat
     public sealed class WeaponController : MonoBehaviour
     {
         [SerializeField] private WeaponDefinition definition;
+        private WeaponDefinition equippedDefinition;
         [SerializeField] private MonoBehaviour projectileSpawner;
         [SerializeField] private LayerMask hitMask = ~0;
         private WeaponRuntimeState state;
@@ -23,28 +24,28 @@ namespace Game.Combat
         private long attackId;
         private int citySeed, cityShots;
         private bool cityCritical, fireAmmo;
-        private bool sewerWeaponLocked;
+        private bool sewerTorchAvailable;
         private float torchCooldown;
-        internal bool TorchReadyMode => sewerWeaponLocked && State.Selected && State.Magazine == 0 && State.ReserveAmmo == 0;
-        internal void LockSewerWeapon() => sewerWeaponLocked = true;
+        internal bool TorchReadyMode => sewerTorchAvailable && State.Selected && State.Magazine == 0 && State.ReserveAmmo == 0;
+        internal void EnableSewerTorch() => sewerTorchAvailable = true;
         public event Action Changed;
         public WeaponRuntimeState State => state ?? (state = new WeaponRuntimeState(definition));
-        internal void EquipCityStarter()
+        internal void EquipCityStarter() => EquipCityFirearm(CityFirearm.Pistol, true);
+        internal void EquipCityFirearm(CityFirearm family, bool cityPistol, int? magazine = null, int? reserve = null)
         {
-            EquipCityWeapon("Stage5CityPistol", false);
-        }
-        internal void EquipCityFamily(CityFirearm family)
-        {
-            EquipCityWeapon(family == CityFirearm.SubmachineGun ? "CitySubmachineGun" : "CityCarbine",
-                family == CityFirearm.Carbine);
-        }
-        private void EquipCityWeapon(string resource, bool fire)
-        {
-            var weapon = Resources.Load<WeaponDefinition>(resource);
+            string resource = family switch
+            {
+                CityFirearm.SubmachineGun => "CitySubmachineGun",
+                CityFirearm.Carbine => "CityCarbine",
+                _ => cityPistol ? "Stage5CityPistol" : null
+            };
+            var weapon = resource == null ? definition : Resources.Load<WeaponDefinition>(resource);
             if (weapon == null) throw new InvalidOperationException("Missing firearm resource: " + resource);
-            definition = weapon;
-            state = new WeaponRuntimeState(weapon);
-            fireAmmo = fire;
+            var next = new WeaponRuntimeState(weapon);
+            next.RestoreForEncounter(magazine ?? next.Magazine, reserve ?? next.ReserveAmmo, State.Stamina, State.IsMelee);
+            equippedDefinition = weapon;
+            state = next;
+            fireAmmo = family == CityFirearm.Carbine;
             Changed?.Invoke();
         }
         internal void EnableCityCriticals(int seed)
@@ -81,10 +82,11 @@ namespace Game.Combat
             bool beforeReload = State.IsReloading, beforeSelected = State.Selected;
 
             var permissions = motor.Permissions;
-            if (!sewerWeaponLocked && command.SwitchPressed && permissions.CanSwitchWeapon) State.SetSelected(!State.Selected);
-            State.Advance(Time.deltaTime, command.AttackHeld && !sewerWeaponLocked);
+            if (command.SwitchPressed && permissions.CanSwitchWeapon) State.SetSelected(!State.Selected);
+            State.Advance(Time.deltaTime, command.AttackHeld);
             torchCooldown = Mathf.Max(0, torchCooldown - Time.deltaTime);
-            var target = selector.Select(transform.position, State.IsMelee || TorchReadyMode ? MeleeAttack.Radius : definition.TargetRange, identity.ActorId);
+            var firearm = equippedDefinition ?? definition;
+            var target = selector.Select(transform.position, State.IsMelee || TorchReadyMode ? MeleeAttack.Radius : firearm.TargetRange, identity.ActorId);
             if (target != null)
             {
                 Vector2 offset = target.transform.position - transform.position;
@@ -103,9 +105,9 @@ namespace Game.Combat
             {
                 bool critical = cityCritical && Game.Progression.CityEconomy.Roll(citySeed,
                     (cityShots + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), "critical", 8) == 0;
-                var request = new ProjectileSpawnRequest(transform.position, aim, definition.ProjectileSpeed,
-                    definition.ProjectileLifetime, definition.ProjectileRadius, hitMask, identity.ActorId, identity.Faction,
-                    new DamagePacket(identity.ActorId, definition.Damage * (critical ? 1.5f : 1f),
+                var request = new ProjectileSpawnRequest(transform.position, aim, firearm.ProjectileSpeed,
+                    firearm.ProjectileLifetime, firearm.ProjectileRadius, hitMask, identity.ActorId, identity.Faction,
+                    new DamagePacket(identity.ActorId, firearm.Damage * (critical ? 1.5f : 1f),
                         fireAmmo ? DamageType.Fire : DamageType.Normal, attackId: ++attackId));
                 if (State.TryFire((IProjectileSpawner)projectileSpawner, in request)) cityShots++;
             }

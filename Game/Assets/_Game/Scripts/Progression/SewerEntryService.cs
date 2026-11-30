@@ -9,10 +9,10 @@ namespace Game.Progression
         internal const string BlueprintId = "blueprint-sealed-mechanism";
         internal const int RepeatCrystals = 150;
 
-        internal static CombatSnapshot Equip(CombatSnapshot state, bool knife, int carried) => new(
+        internal static CombatSnapshot Equip(CombatSnapshot state) => new(
             state.Health, state.MaxHealth, 0, state.MaxArmor, state.Stamina, state.MaxStamina,
-            knife ? 0 : state.Magazine, state.MagazineCapacity, knife ? 0 : state.ReserveAmmo + carried,
-            knife, false, state.IsDead);
+            state.Magazine, state.MagazineCapacity, state.ReserveAmmo,
+            state.IsMelee, false, state.IsDead);
     }
 
     public sealed partial class CityProgressionSession

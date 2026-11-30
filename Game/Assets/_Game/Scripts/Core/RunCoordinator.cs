@@ -16,7 +16,6 @@ namespace Game.Core
         private bool disposed;
         private Func<CombatSnapshot> pendingAdvance;
         private Func<CombatSnapshot> pendingSewer;
-        private bool sewerKnife;
         public StreetRoute StreetRoute { get; private set; }
         public int SegmentIndex { get; private set; }
         private StreetRoute requestedStreetRoute;
@@ -31,7 +30,7 @@ namespace Game.Core
         public bool IsLastCitySegment => CitySegmentIndex == (IsInSewer ? SewerStage.SegmentCount - 1 : CurrentRequest.LastPreviewSegment);
         public bool IsInSewer { get; private set; }
         public int SewerReward { get; private set; }
-        internal string SewerStarter { get; private set; }
+        internal bool CityPistolUpgrade { get; set; }
         internal bool CanEnterSewer => CurrentRequest.IsFullCity && IsFinalCitySegment &&
             CurrentRequest.VisualPreview is CityVisualPreview.None or CityVisualPreview.Sewer;
         public int CityMedkits { get; private set; }
@@ -132,6 +131,7 @@ namespace Game.Core
             CityMedkits = 0;
             CityAmmo.Clear();
             CityWeapon = CityFirearm.Pistol;
+            CityPistolUpgrade = false;
             ActiveArena = request.ArenaId;
             PlayerTransfer = null;
             pendingAdvance = null;
@@ -171,10 +171,9 @@ namespace Game.Core
             pendingAdvance = readState;
         }
 
-        internal void EnterSewer(bool knife, Func<CombatSnapshot> readState)
+        internal void EnterSewer(Func<CombatSnapshot> readState)
         {
             if (Phase != RunPhase.InArena || !CanEnterSewer || pendingSewer != null) return;
-            sewerKnife = knife;
             pendingSewer = readState;
         }
 
@@ -212,16 +211,11 @@ namespace Game.Core
                 }
                 var route = new CityRegionRoute(CurrentRequest.FixedEncounter, true);
                 if (!SaveStage5Finish(RunOutcome.Victory)) return;
-                SewerStarter = CityRuntime.Session.Snapshot.Profile.SelectedWeaponId;
                 FullCityRoute = route;
                 IsInSewer = true;
                 CitySegmentIndex = 0;
                 CityMedkits = 0;
-                int carried = sewerKnife ? 0 : Math.Min(CityAmmo.Count(CityWeapon),
-                    Math.Max(0, WeaponRuntimeState.PickupReserveLimit - state.ReserveAmmo));
-                // Compatible carried rounds are folded into the firearm at entry.
-                PlayerTransfer = SewerEntryService.Equip(state, sewerKnife, carried);
-                CityAmmo.Clear();
+                PlayerTransfer = SewerEntryService.Equip(state);
                 pendingSewer = null;
                 Load(ScenePaths.Stage4StreetMap, RunPhase.LoadingArena, RunPhase.InArena);
             }

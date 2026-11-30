@@ -1046,6 +1046,7 @@ namespace Game.Tests
             yield return StartVisualPreview("Гипермаркет · 2-1");
             var map = Object.FindFirstObjectByType<StreetMapScreen>();
             var body = map.Player.GetComponent<Rigidbody2D>();
+            int packedOnSwap = map.Player.ReadSnapshot().ReserveAmmo;
             Park(body, StreetMapLayout.Entry + new Vector2(-3.4f, -1.3f));
             map.TryExit();
             Assert.That(map.Player.ReadSnapshot().MagazineCapacity, Is.EqualTo(18));
@@ -1073,7 +1074,7 @@ namespace Game.Tests
             Assert.That(ground.activeSelf, Is.False);
             Assert.That(map.Player.ReadSnapshot().ReserveAmmo, Is.EqualTo(before));
             FindPreviewButton("Рюкзак · B · 0").onClick.Invoke();
-            yield return Until(() => GameObject.Find("Патроны в рюкзаке")?.GetComponent<Text>().text.Contains("9 мм: 8") == true);
+            yield return Until(() => GameObject.Find("Патроны в рюкзаке")?.GetComponent<Text>().text.Contains($"9 мм: {packedOnSwap + 8}") == true);
             Assert.That(FindPreviewButton("Патроны в резерв · E").interactable, Is.False);
         }
 
@@ -1104,35 +1105,76 @@ namespace Game.Tests
         }
 
         [UnityTest]
-        public IEnumerator Sewer_CancelKeepsRoofEquipmentAndKnifeCanFightAfterTheEntry()
+        public IEnumerator CityArmory_SwapBackRestoresMagazineAndKeepsReserveInBackpackAndOnGround()
+        {
+            var run = boot.Coordinator;
+            yield return StartVisualPreview("Гипермаркет · 2-1");
+            var map = Object.FindFirstObjectByType<StreetMapScreen>();
+            var hero = map.Player;
+            var weapon = hero.GetComponent<WeaponController>();
+            weapon.State.RestoreForEncounter(3, 40, 60, true);
+
+            var gunSpot = StreetMapLayout.Entry + new Vector2(-3.4f, -1.3f);
+            Park(hero.GetComponent<Rigidbody2D>(), gunSpot);
+            map.TryExit();
+            Assert.That(run.CityWeapon, Is.EqualTo(CityFirearm.SubmachineGun));
+            Assert.That(weapon.State.IsMelee, Is.True);
+            Assert.That(weapon.State.Stamina, Is.EqualTo(60));
+
+            var overflow = GameObject.Find("Патроны · 9 мм");
+            Assert.That(overflow, Is.Not.Null);
+            map.TryExit();
+            Assert.That(run.CityWeapon, Is.EqualTo(CityFirearm.Pistol));
+            Assert.That(weapon.State.Magazine, Is.EqualTo(3));
+            Assert.That(weapon.State.ReserveAmmo, Is.Zero);
+            yield return Until(() => FindPreviewButton("Рюкзак · B · 0") != null);
+            FindPreviewButton("Рюкзак · B · 0").onClick.Invoke();
+            yield return Until(() => FindPreviewButton("Патроны в резерв · E")?.interactable == true);
+            FindPreviewButton("Патроны в резерв · E").onClick.Invoke();
+            Assert.That(weapon.State.ReserveAmmo, Is.EqualTo(32));
+            FindPreviewButton("Рюкзак · B · 0").onClick.Invoke();
+            Park(hero.GetComponent<Rigidbody2D>(), overflow.transform.position);
+            map.TryExit();
+            Assert.That(weapon.State.ReserveAmmo, Is.EqualTo(40));
+            Assert.That(overflow.activeSelf, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator Sewer_CancelKeepsRoofEquipmentAndBothSlotsTransferToSewer()
         {
             var run = boot.Coordinator;
             run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
             yield return StartVisualPreview("Крыша и канализация · 3-5 → 4-5");
             var roof = Object.FindFirstObjectByType<StreetMapScreen>();
             yield return ClearVisualSegment(roof);
+            var roofWeapon = roof.Player.GetComponent<WeaponController>().State;
+            roofWeapon.RestoreForEncounter(3, 7, 70, false);
             var before = roof.Player.ReadSnapshot();
             OpenSewerHatch(roof);
             FindPreviewButton("Остаться на крыше").onClick.Invoke();
             Assert.That(roof.Player.ReadSnapshot(), Is.EqualTo(before));
             Assert.That(Time.timeScale, Is.EqualTo(1));
             OpenSewerHatch(roof);
-            FindPreviewButton("Взять нож").onClick.Invoke();
+            FindPreviewButton("Спуститься").onClick.Invoke();
             yield return Until(() => run.Phase == RunPhase.InArena && run.CitySegmentId == "4-1");
             var map = Object.FindFirstObjectByType<StreetMapScreen>();
             var hero = map.Player;
             var state = hero.ReadSnapshot();
             Assert.That(state.Armor, Is.Zero);
             Assert.That(state.Health, Is.EqualTo(before.Health));
-            Assert.That(state.IsMelee && state.Magazine == 0 && state.ReserveAmmo == 0, Is.True);
+            Assert.That(state.IsMelee, Is.False);
+            Assert.That(state.Magazine, Is.EqualTo(before.Magazine));
+            Assert.That(state.ReserveAmmo, Is.EqualTo(before.ReserveAmmo));
             Assert.That(GameObject.Find("Свет факела"), Is.Not.Null);
             var weapon = hero.GetComponent<WeaponController>().State;
-            weapon.RestoreForEncounter(0, 0, 0, true);
+            weapon.RestoreForEncounter(0, 0, 100, false);
             var commands = SetSewerTestInput(hero);
             commands.Switch = true;
-            commands.Attack = true;
-            yield return Until(() => weapon.Stamina > 0);
+            yield return null;
+            commands.Switch = false;
             Assert.That(weapon.IsMelee, Is.True);
+            commands.Attack = true;
+            yield return Until(() => weapon.Stamina < 100);
             Apply(hero.GetComponent<DamageReceiver>(), 999);
             yield return Until(() => run.Phase == RunPhase.Home);
             Assert.That(run.LastOutcome, Is.EqualTo(RunOutcome.Defeat));
@@ -1161,7 +1203,7 @@ namespace Game.Tests
                     if (segment == 14)
                     {
                         OpenSewerHatch(map);
-                        FindPreviewButton("Взять Пистолет").onClick.Invoke();
+                        FindPreviewButton("Спуститься").onClick.Invoke();
                     }
                     else UsePortal(map);
                 }
@@ -1207,7 +1249,6 @@ namespace Game.Tests
             var weapon = hero.GetComponent<WeaponController>().State;
             weapon.RestoreForEncounter(0, 0, 0, false);
             var commands = SetSewerTestInput(hero);
-            commands.Switch = true;
             Park(body, StreetMapLayout.Rooms[1].Center);
             yield return Until(() => map.Rooms[0].State.AliveCount > 0);
             var enemy = Object.FindObjectsByType<SandboxEnemy>(FindObjectsSortMode.None).First(actor => !actor.IsDead);

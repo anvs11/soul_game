@@ -4,10 +4,12 @@ using Game.AI;
 using Game.Combat;
 using Game.Core;
 using Game.Encounters;
+using Game.Input;
 using System.Collections.Generic;
 using Game.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace Game.StreetMap
 {
@@ -51,6 +53,7 @@ namespace Game.StreetMap
         private RanchRunProgress ranchProgress;
         private UnityEngine.UI.Button ranchRetry;
         private WeaponController sewerWeapon;
+        private Button sewerBackpack;
         private UnityEngine.UI.Button sewerRetry;
         private static Vector2 SewerHatch => StreetMapLayout.Rooms[4].Center + new Vector2(-5, -3);
         private int boundCitySegment;
@@ -155,7 +158,10 @@ namespace Game.StreetMap
             if (ranchProgress != null && run.Stage5FinishBlocked) return;
             ranchProgress?.CollectNearbyCurrency();
             if (sewerWeapon != null)
+            {
                 controls.SetPassageLabel(sewerWeapon.TorchReadyMode ? "Факел" : sewerWeapon.State.IsMelee ? "Нож" : "Огонь");
+                sewerBackpack.gameObject.SetActive(run.CityAmmo.Count(run.CityWeapon) > 0 && !run.Stage5FinishBlocked);
+            }
             var mapRooms = MapRooms;
             for (int index = 0; index < mapRooms.Count; index++)
             {
@@ -331,11 +337,18 @@ namespace Game.StreetMap
         {
             sewerStage = SewerStage.Load();
             sewerWeapon = player.GetComponent<WeaponController>();
-            if (run.CityWeapon != CityFirearm.Pistol) sewerWeapon.EquipCityFamily(run.CityWeapon);
-            else if (run.SewerStarter == "pistol-city") sewerWeapon.EquipCityStarter();
-            sewerWeapon.LockSewerWeapon();
+            if (run.CityWeapon != CityFirearm.Pistol || run.CityPistolUpgrade)
+                sewerWeapon.EquipCityFirearm(run.CityWeapon, run.CityPistolUpgrade);
+            sewerWeapon.EnableSewerTorch();
             player.RestoreForEncounter(run.PlayerTransfer.Value);
-            controls.HideWeaponSwitch();
+            sewerBackpack = Stage5PreviewView.Button("Из рюкзака · патроны · B", controls.SafeRoot,
+                Vector2.down * 54, TakeSewerAmmo);
+            var backpackRect = (RectTransform)sewerBackpack.transform;
+            backpackRect.anchorMin = backpackRect.anchorMax = new Vector2(.5f, 1);
+            backpackRect.sizeDelta = new Vector2(295, 48);
+            sewerBackpack.gameObject.SetActive(run.CityAmmo.Count(run.CityWeapon) > 0);
+            player.GetComponent<LocalInputSource>()?.SetBackpackShortcut(true);
+            player.BackpackRequested += TakeSewerAmmo;
             Feedback = gameObject.AddComponent<CityFeedback>();
             Feedback.Bind(player);
             sewerRetry = Stage5PreviewView.Button("Повторить сохранение", controls.SafeRoot, Vector2.zero, run.RetryStage5Finish);
@@ -385,7 +398,7 @@ namespace Game.StreetMap
             {
                 int stage = run.CitySegmentIndex;
                 Vector2 center = StreetMapLayout.Rooms[Array.IndexOf(Rooms, room) + 1].Center;
-                if (room.RoomId == "combat_b" && !sewerWeapon.State.IsMelee && sewerStage.Ammo(stage) > 0)
+                if (room.RoomId == "combat_b" && sewerStage.Ammo(stage) > 0)
                     Drop(room, PickupKind.Ammo, center, sewerStage.Ammo(stage));
                 if (room.RoomId == "combat_c" && sewerStage.Armor(stage) > 0)
                     Drop(room, PickupKind.Armor, center, sewerStage.Armor(stage));
@@ -438,7 +451,8 @@ namespace Game.StreetMap
                     preview.Tile("Люк канализации", SewerHatch, new Vector2(1.35f, 1.1f), new Color(.24f,.35f,.33f), 2);
                     preview.Outline("Контур люка", SewerHatch, new Vector2(1.35f, 1.1f));
                     Stage5PreviewController.WorldLabel(preview.transform, SewerHatch + Vector2.up, "Канализация · E");
-                    sewerEntry = new SewerEntryScreen(controls.SafeRoot, CityArmory.Name(run.CityWeapon), ConfirmSewer, CloseSewerEntry);
+                    sewerEntry = new SewerEntryScreen(controls.SafeRoot, CityArmory.Name(run.CityWeapon, run.CityPistolUpgrade),
+                        ConfirmSewer, CloseSewerEntry);
                 }
                 return;
             }
@@ -571,11 +585,18 @@ namespace Game.StreetMap
                 run.AdvanceCity(player.ReadSnapshot, preview?.CarriedMedkits ?? 0);
             else run.FinishRun(RunOutcome.Victory);
         }
-        private void ConfirmSewer(bool knife)
+        private void ConfirmSewer()
         {
             if (sewerEntry?.IsOpen != true) return;
             sewerEntry.Show(false);
-            run.EnterSewer(knife, player.ReadSnapshot);
+            run.EnterSewer(player.ReadSnapshot);
+        }
+
+        private void TakeSewerAmmo()
+        {
+            if (run == null || run.Phase != RunPhase.InArena || IsPaused || run.Stage5FinishBlocked) return;
+            int added = run.CityAmmo.Take(run.CityWeapon, player.TryAddReserve);
+            if (added > 0) Feedback?.Play(CityCue.Pickup);
         }
 
         private void CloseSewerEntry()
@@ -662,6 +683,8 @@ namespace Game.StreetMap
                 player.Died -= OnPlayerDied;
                 player.PauseRequested -= TogglePause;
                 player.InteractRequested -= TryExit;
+                player.BackpackRequested -= TakeSewerAmmo;
+                if (sewerBackpack != null) player.GetComponent<LocalInputSource>()?.SetBackpackShortcut(false);
                 player.SetControlsEnabled(false);
                 player.GetComponent<ProjectilePool>()?.ClearActive();
             }

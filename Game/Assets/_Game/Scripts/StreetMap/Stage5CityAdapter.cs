@@ -22,10 +22,12 @@ namespace Game.StreetMap
         private void ConnectCity()
         {
             city = run.CityRuntime.Session;
+            if (!run.PlayerTransfer.HasValue)
+                run.CityPistolUpgrade = CitySnapshot.Run.StartingWeaponId == "pistol-city";
             BindFirearmIdentity();
             var weapon = hero.GetComponent<WeaponController>();
-            if (run.CityWeapon != CityFirearm.Pistol) weapon.EquipCityFamily(run.CityWeapon);
-            else if (CitySnapshot.Run.StartingWeaponId == "pistol-city") weapon.EquipCityStarter();
+            if (run.CityWeapon != CityFirearm.Pistol || run.CityPistolUpgrade)
+                weapon.EquipCityFirearm(run.CityWeapon, run.CityPistolUpgrade);
             if (run.CurrentRequest.IsFullCity)
                 weapon.EnableCityCriticals(unchecked(run.CurrentRequest.Seed + run.CitySegmentIndex * 1249));
             if (run.PlayerTransfer.HasValue) hero.RestoreForEncounter(run.PlayerTransfer.Value);
@@ -46,11 +48,12 @@ namespace Game.StreetMap
             hero.BindProgressionWeaponIds(run.RunId + ranged, run.RunId + "/blade");
         }
 
-        internal void EquipCityFirearm(CityFirearm family)
+        internal void EquipCityFirearm(CityFirearm family, bool cityPistol, int? magazine, int? reserve)
         {
+            hero.GetComponent<WeaponController>().EquipCityFirearm(family, cityPistol, magazine, reserve);
             run.CityWeapon = family;
+            run.CityPistolUpgrade = cityPistol;
             BindFirearmIdentity();
-            hero.GetComponent<WeaponController>().EquipCityFamily(family);
             city.BindCombat(hero);
         }
 
