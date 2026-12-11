@@ -10,6 +10,8 @@ namespace Game.StreetMap
         public const int SegmentCount = 15;
         private readonly EncounterMap[] maps = new EncounterMap[SegmentCount];
         private readonly EncounterPlan[] plans = new EncounterPlan[SegmentCount];
+        private readonly CityLayoutVariant[] layouts = new CityLayoutVariant[SegmentCount];
+        internal CityLayoutVariant LayoutAt(int index) => layouts[index];
         public EncounterMap MapAt(int index) => maps[index];
         public EncounterPlan PlanAt(int index) => plans[index];
         public static string IdAt(int index) => CityEconomy.FullRoute[index];
@@ -18,7 +20,7 @@ namespace Game.StreetMap
 
         public CityRegionRoute(EncounterPlan first) : this(first, false) { }
 
-        internal CityRegionRoute(EncounterPlan first, bool sewer)
+        internal CityRegionRoute(EncounterPlan first, bool sewer, bool useLayouts = false)
         {
             CityRegionDefinition.Load();
             var template = StreetMapCatalog.Create();
@@ -59,6 +61,103 @@ namespace Game.StreetMap
                 maps[index] = map;
                 plans[index] = plan;
             }
+            if (useLayouts && !sewer)
+                for (int index = 0; index < SegmentCount; index++)
+                    BuildReleaseSegment(first, index);
+            if (useLayouts && sewer)
+                for (int index = 0; index < SewerStage.SegmentCount; index++)
+                    ApplyDistrictEnemies(index, 3);
+        }
+
+        private void BuildReleaseSegment(EncounterPlan first, int index)
+        {
+            var layout = CityLayoutVariants.At(first.Seed, index);
+            layouts[index] = layout;
+            var previous = maps[index];
+            var originalPlan = plans[index];
+            var rooms = previous.Rooms.ToArray();
+            var encounters = originalPlan.Rooms.ToArray();
+            bool ordinarySegment = index % 5 is 0 or 1 or 3;
+            uint roll = unchecked((uint)first.Seed * 2654435761u + (uint)index * 2246822519u);
+            int mixedSlot = ordinarySegment && (roll >> 16) % 2 == 0 ? 1 + (int)(roll % 4) : -1;
+
+            for (int slot = 0; slot < rooms.Length; slot++)
+            {
+                var room = rooms[slot];
+                var center = layout.Rooms[slot].Center;
+                var source = originalPlan.Rooms.Single(candidate => candidate.RoomId == room.RoomId);
+                int encounterSlot = Array.IndexOf(encounters, source);
+                if (slot != 4 || !ordinarySegment)
+                    rooms[slot] = new EncounterRoom(room.RoomId, center.x, center.y, room.Width, room.Height,
+                        room.Budget, room.Points, room.IsElite);
+                if (slot == 0 || slot == 4 && !ordinarySegment) continue;
+
+                var donor = slot == 4 ? previous.Rooms[1] : room;
+                var donorPlan = originalPlan.Rooms.Single(candidate => candidate.RoomId == donor.RoomId);
+                var spawns = donorPlan.Waves.SelectMany(wave => wave.Spawns).Select(spawn =>
+                    new SpawnPlan(IdAt(index) + "/" + room.RoomId + "/" + spawn.PointId, spawn.EnemyTypeId, spawn.PointId)).ToList();
+                var points = donor.Points.ToList();
+                int summons = 0;
+                if (slot == mixedSlot)
+                {
+                    var elites = new[] { EnemyTypes.SlimeGrenadier, EnemyTypes.ShieldShotgun, EnemyTypes.TeleportNurse };
+                    string type = elites[(int)((roll >> 8) % 3)];
+                    summons = type == EnemyTypes.SlimeGrenadier ? 4 : 0;
+                    points.Add(new SpawnPoint("mixed_elite", 3, 0, 1, new[] { type }));
+                    spawns.Add(new SpawnPlan(IdAt(index) + "/" + room.RoomId + "/mixed_elite", type, "mixed_elite", summons));
+                }
+                rooms[slot] = new EncounterRoom(room.RoomId, center.x, center.y, room.Width, room.Height,
+                    new RoomBudget(spawns.Count, spawns.Count, spawns.Sum(spawn => EnemyTypes.Cost(spawn.EnemyTypeId)), 1, summons),
+                    points, allowsMixedElite: slot == mixedSlot);
+                encounters[encounterSlot] = new RoomPlan(room.RoomId, new[] { new WavePlan("arrival", 0, spawns) });
+            }
+            maps[index] = new EncounterMap(previous.MapId, previous.MapVersion, rooms);
+            plans[index] = new EncounterPlan(first.Seed, first.GeneratorVersion, first.ContentVersion,
+                previous.MapId, previous.MapVersion, encounters);
+            var validation = EncounterPlanValidator.Validate(maps[index], plans[index]);
+            if (!validation.IsSuccess) throw new InvalidOperationException(validation.Diagnostic);
+            int district = DistrictAt(index);
+            if (district > 0) ApplyDistrictEnemies(index, district);
+        }
+
+        private void ApplyDistrictEnemies(int index, int district)
+        {
+            var map = maps[index];
+            var plan = plans[index];
+            var rooms = map.Rooms.ToArray();
+            var encounters = plan.Rooms.ToArray();
+            for (int slot = 1; slot < rooms.Length; slot++)
+            {
+                var room = rooms[slot];
+                if (room.IsElite) continue;
+                int planSlot = Array.FindIndex(encounters, candidate => candidate.RoomId == room.RoomId);
+                var original = encounters[planSlot];
+                int shooter = 0;
+                var replacements = original.Waves.SelectMany(wave => wave.Spawns).ToDictionary(
+                    spawn => spawn.PointId, spawn =>
+                    {
+                        if (spawn.EnemyTypeId == EnemyTypes.Jumper)
+                            return district == 1 ? EnemyTypes.MarketButcher :
+                                district == 2 ? EnemyTypes.Cleaner : EnemyTypes.RatThrower;
+                        if (spawn.EnemyTypeId == EnemyTypes.Shooter && shooter++ % 2 == 0)
+                            return district == 1 ? EnemyTypes.CartPusher :
+                                district == 2 ? EnemyTypes.Clerk : EnemyTypes.ManholeThrower;
+                        return spawn.EnemyTypeId;
+                    });
+                rooms[slot] = new EncounterRoom(room.RoomId, room.CenterX, room.CenterY, room.Width, room.Height,
+                    room.Budget, room.Points.Select(point =>
+                        replacements.TryGetValue(point.PointId, out string type) && EnemyTypes.IsDistrictEnemy(type)
+                            ? new SpawnPoint(point.PointId, point.X, point.Y, point.ClearanceRadius, new[] { type }) : point),
+                    allowsMixedElite: room.AllowsMixedElite);
+                encounters[planSlot] = new RoomPlan(room.RoomId, original.Waves.Select(wave =>
+                    new WavePlan(wave.WaveId, wave.DelaySeconds, wave.Spawns.Select(spawn =>
+                        new SpawnPlan(spawn.SpawnId, replacements[spawn.PointId], spawn.PointId, spawn.ReservedSummons)))));
+            }
+            maps[index] = new EncounterMap(map.MapId, map.MapVersion, rooms);
+            plans[index] = new EncounterPlan(plan.Seed, plan.GeneratorVersion, plan.ContentVersion,
+                map.MapId, map.MapVersion, encounters);
+            var validation = EncounterPlanValidator.Validate(maps[index], plans[index]);
+            if (!validation.IsSuccess) throw new InvalidOperationException(validation.Diagnostic);
         }
     }
 }

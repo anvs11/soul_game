@@ -42,6 +42,7 @@ namespace Game.Combat
             var weapon = resource == null ? definition : Resources.Load<WeaponDefinition>(resource);
             if (weapon == null) throw new InvalidOperationException("Missing firearm resource: " + resource);
             var next = new WeaponRuntimeState(weapon);
+            next.KnifeRecoveryMultiplier = State.KnifeRecoveryMultiplier;
             next.RestoreForEncounter(magazine ?? next.Magazine, reserve ?? next.ReserveAmmo, State.Stamina, State.IsMelee);
             equippedDefinition = weapon;
             state = next;
@@ -53,6 +54,7 @@ namespace Game.Combat
             cityCritical = true;
             citySeed = seed;
         }
+        internal bool CityBossPractice { get; set; }
         public void Configure(WeaponDefinition settings, MonoBehaviour spawner)
         {
             if (isActiveAndEnabled || state != null) throw new InvalidOperationException("Configure a disabled, unused controller.");
@@ -107,8 +109,8 @@ namespace Game.Combat
                     (cityShots + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), "critical", 8) == 0;
                 var request = new ProjectileSpawnRequest(transform.position, aim, firearm.ProjectileSpeed,
                     firearm.ProjectileLifetime, firearm.ProjectileRadius, hitMask, identity.ActorId, identity.Faction,
-                    new DamagePacket(identity.ActorId, firearm.Damage * (critical ? 1.5f : 1f),
-                        fireAmmo ? DamageType.Fire : DamageType.Normal, attackId: ++attackId));
+                    new DamagePacket(identity.ActorId, CityBossPractice ? 100f : firearm.Damage * (critical ? 1.5f : 1f),
+                        fireAmmo && !CityBossPractice ? DamageType.Fire : DamageType.Normal, attackId: ++attackId));
                 if (State.TryFire((IProjectileSpawner)projectileSpawner, in request)) cityShots++;
             }
             else if (permissions.CanAttack && command.AttackHeld && State.IsMelee)

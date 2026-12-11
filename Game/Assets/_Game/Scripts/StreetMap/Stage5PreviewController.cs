@@ -80,6 +80,9 @@ namespace Game.StreetMap
         public bool IsInside => inside != null;
         public Vector2 MapPosition => IsInside ? returnPoint : body.position;
         internal CityRoomContours RoomContours => screen.RoomContours;
+        internal IReadOnlyList<StreetMapLayout.Room> MapRooms => screen.MapRooms;
+        internal IReadOnlyList<RectInt> MapCorridors => screen.MapCorridors;
+        internal bool HasReleaseLayout => screen.Layout != null;
 
         internal void Initialize(StreetMapScreen map, RunCoordinator coordinator, BattleControls controls)
         {
@@ -153,13 +156,13 @@ namespace Game.StreetMap
             Render();
         }
 
-        private void AddStop(PreviewNpc kind, string id, Vector2 road, Vector2 interior, int price)
+        private void AddStop(PreviewNpc kind, string id, Vector2 road, Vector2 interior, int price, bool? verticalDoor = null)
         {
             var stop = new Stop { Kind = kind, Id = id, Road = road, Interior = interior, Price = price, Live = city != null };
             stops.Add(stop);
             int district = CityRegionRoute.DistrictAt(run.CitySegmentIndex);
             bool dealer = kind == PreviewNpc.Dealer;
-            bool vertical = !dealer;
+            bool vertical = verticalDoor ?? !dealer;
             Vector2 threshold = road - (vertical ? Vector2.right : Vector2.up) * .57f;
             if (vertical && district == 0)
             {

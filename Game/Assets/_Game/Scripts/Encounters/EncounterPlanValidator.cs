@@ -27,6 +27,7 @@ namespace Game.Encounters
                 foreach (var candidate in map.Rooms) if (candidate.RoomId == roomPlan.RoomId) room = candidate;
                 if (room == null) return EncounterResult.Failure("UNKNOWN_ROOM: " + roomPlan.RoomId);
                 int count = 0, cost = 0, summons = 0;
+                int eliteCount = 0;
                 bool boss = false;
                 var eliteTypes = new HashSet<string>(StringComparer.Ordinal);
                 if (roomPlan.Waves.Count > room.Budget.MaxWaves) return EncounterResult.Failure("WAVE_BUDGET: " + room.RoomId);
@@ -49,7 +50,8 @@ namespace Game.Encounters
                             if(!spawnIds.Add(spawn.SummonId(child)))return EncounterResult.Failure("DUPLICATE_SUMMON: "+spawn.SpawnId);
                         bool isBoss = EnemyTypes.IsBoss(spawn.EnemyTypeId);
                         boss |= isBoss;
-                        if (room.IsElite != (EnemyTypes.IsElite(spawn.EnemyTypeId) || isBoss))
+                        bool isElite = EnemyTypes.IsElite(spawn.EnemyTypeId);
+                        if (room.IsElite != (isElite || isBoss) && !(room.AllowsMixedElite && isElite))
                             return EncounterResult.Failure("ROOM_ENEMY_KIND: " + room.RoomId);
                         for (int previous = 0; previous < index; previous++)
                         {
@@ -57,12 +59,14 @@ namespace Game.Encounters
                             if (Overlap(point,EnemyTypes.Radius(spawn.EnemyTypeId),otherPoint,EnemyTypes.Radius(other.EnemyTypeId))) return EncounterResult.Failure("SPAWN_OVERLAP: " + spawn.SpawnId);
                         }
                         count++; cost += EnemyTypes.Cost(spawn.EnemyTypeId); summons += spawn.ReservedSummons;
-                        if (EnemyTypes.IsElite(spawn.EnemyTypeId)) eliteTypes.Add(spawn.EnemyTypeId);
+                        if (isElite) { eliteCount++; eliteTypes.Add(spawn.EnemyTypeId); }
                     }
                 }
                 if (count < room.Budget.MinEnemies || count > room.Budget.MaxEnemies || cost > room.Budget.MaxCost || summons > room.Budget.MaxSummons)
                     return EncounterResult.Failure("ROOM_BUDGET: " + room.RoomId);
                 if (boss && count != 1) return EncounterResult.Failure("BOSS_COUNT: " + room.RoomId);
+                if (room.AllowsMixedElite && (eliteCount != 1 || count - eliteCount < 6))
+                    return EncounterResult.Failure("MIXED_ELITE_COUNT: " + room.RoomId);
                 if (room.IsElite && !boss && (count != 3 || eliteTypes.Count != 2))
                     return EncounterResult.Failure("ELITE_3_2: " + room.RoomId);
             }

@@ -1,0 +1,19 @@
+        [UnityTest] public IEnumerator JumpPassesStationaryHeroWithoutDamageOrPushUntilLanding()
+        {
+            Setup();hero.SetActive(false);
+            var body=hero.AddComponent<Rigidbody2D>();body.gravityScale=0;body.freezeRotation=true;
+            var input=hero.AddComponent<MovementTestInput>();
+            var motor=hero.AddComponent<ActorMotor2D>();motor.Configure(input);hero.SetActive(true);
+            enemy.Initialize(registry,hero.transform);
+            yield return Until(JumpingEnemy.AttackPhase.Dash);
+            var position=hero.transform.position;
+            while(enemy.Phase==JumpingEnemy.AttackPhase.Dash)
+            {
+                Assert.That(health.Health,Is.EqualTo(1000));Assert.That(motor.IsKnockedBack,Is.False);
+                Assert.That(Vector2.Distance(position,hero.transform.position),Is.LessThan(.03f));
+                yield return new WaitForFixedUpdate();
+            }
+            Assert.That(foe.transform.position.x,Is.GreaterThan(position.x));
+            yield return new WaitForFixedUpdate();yield return new WaitForFixedUpdate();
+            Assert.That(health.Health,Is.EqualTo(990));Assert.That(motor.IsKnockedBack,Is.True);
+        }

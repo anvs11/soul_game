@@ -1,0 +1,22 @@
+        private void Land()
+        {
+            if(consumed || targetHealth==null || targetHealth.IsDead)return;
+            var filter=new ContactFilter2D{useTriggers=false};filter.SetLayerMask(damageMask);
+            var overlaps=new List<Collider2D>();
+            Physics2D.OverlapBox(body.position,new Vector2(3,3),0,filter,overlaps);
+            foreach(var collider in overlaps)
+            {
+                if(collider.GetComponentInParent<DamageReceiver>()!=targetHealth)continue;
+                var targetIdentity=collider.GetComponentInParent<ActorIdentity>();
+                if(targetIdentity!=null&&targetIdentity.Faction==identity.Faction)continue;
+                Vector2 offset=(Vector2)targetHealth.transform.position-body.position;
+                filter.SetLayerMask(worldMask);
+                Physics2D.Raycast(body.position,offset.normalized,filter,hits,offset.magnitude);
+                foreach(var hit in hits)
+                    if(hit.collider!=null&&hit.collider.GetComponentInParent<ActorIdentity>()==null)return;
+                consumed=true;
+                var result=targetHealth.ApplyDamage(new DamagePacket(ActorId,definition.Damage));
+                if(result.Applied&&!result.Killed)player.GetComponent<ActorMotor2D>()?.BeginKnockback(offset.normalized,definition.Knockback);
+                return;
+            }
+        }

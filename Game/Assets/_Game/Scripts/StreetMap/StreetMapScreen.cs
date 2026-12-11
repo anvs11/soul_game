@@ -25,18 +25,22 @@ namespace Game.StreetMap
         private readonly bool[] visited = new bool[5];
         private readonly HashSet<string> cleared = new HashSet<string>(StringComparer.Ordinal);
         public RoomController[] Rooms { get; private set; }
+        internal CityLayoutVariant Layout { get; private set; }
+        private IReadOnlyList<StreetMapLayout.Room> practiceRooms;
+        private DamageReceiver practiceBossHealth;
         internal IReadOnlyList<StreetMapLayout.Room> MapRooms => ranchStage != null
-            ? RanchLayout.Rooms : StreetMapLayout.Rooms;
+            ? RanchLayout.Rooms : practiceRooms ?? Layout?.Rooms ?? StreetMapLayout.Rooms;
         internal IReadOnlyList<RectInt> MapCorridors => ranchStage != null
-            ? RanchLayout.Corridors : StreetMapLayout.Corridors;
-        internal Rect MiniMapBounds => ranchStage != null ? RanchLayout.CameraBounds : StreetMapLayout.CameraBounds;
+            ? RanchLayout.Corridors : practiceRooms != null ? Array.Empty<RectInt>() : Layout?.Corridors ?? StreetMapLayout.Corridors;
+        internal Rect MiniMapBounds => ranchStage != null ? RanchLayout.CameraBounds : practiceRooms != null
+            ? new Rect(practiceRooms[0].Bounds.position, practiceRooms[0].Bounds.size) : Layout?.Bounds ?? StreetMapLayout.CameraBounds;
         public int ClearedCount => cleared.Count;
         public FixedMapPortal Portal {get;private set;}
         public StreetMiniMap MiniMap {get;private set;}
         internal CityRoomContours RoomContours { get; private set; }
-        internal Rect WorldCameraBounds => run?.FullCityRoute != null && run.CitySegmentIndex >= 5 && !run.IsFinalCitySegment
+        internal Rect WorldCameraBounds => Layout?.Bounds ?? (run?.FullCityRoute != null && run.CitySegmentIndex >= 5 && !run.IsFinalCitySegment
             ? new Rect(-13, -14, 116, 56)
-            : StreetMapLayout.CameraBounds;
+            : StreetMapLayout.CameraBounds);
         private int lastStatus=-1;
         public event Action<string,string> RoomCleared;
         public PlayerCombatFacade Player => player;
@@ -55,7 +59,7 @@ namespace Game.StreetMap
         private WeaponController sewerWeapon;
         private Button sewerBackpack;
         private UnityEngine.UI.Button sewerRetry;
-        private static Vector2 SewerHatch => StreetMapLayout.Rooms[4].Center + new Vector2(-5, -3);
+        private Vector2 SewerHatch => MapRooms[4].Center + new Vector2(-5, -3);
         private int boundCitySegment;
         private bool exitDressed;
         internal EncounterPlan ActiveEncounter => run.FullCityRoute?.PlanAt(run.CitySegmentIndex) ?? run.CurrentRequest.FixedEncounter;
@@ -88,6 +92,9 @@ namespace Game.StreetMap
             if (player.GetComponent<PlayerDodgeController>() == null)
                 player.gameObject.AddComponent<PlayerDodgeController>();
             player.SetControlsEnabled(false);
+            player.GetComponent<DamageReceiver>().ApplyStartingArmorBonus(value.CityArmorBonus);
+            if (value.CurrentRequest.UseCityLayoutVariants)
+                player.GetComponent<WeaponController>().State.KnifeRecoveryMultiplier = 1.2f;
             player.GetComponent<AutoAimSelector>().Configure(registry);
             for (int i = 0; i < enemies.Length; i++)
             {
@@ -96,14 +103,20 @@ namespace Game.StreetMap
             }
             if (value.FullCityRoute != null)
             {
-                RoomContours = new CityRoomContours(value.CitySegmentIndex, value.CurrentRequest.Seed);
+                Layout = value.FullCityRoute.LayoutAt(value.CitySegmentIndex);
+                if (Layout != null)
+                    foreach (var root in gameObject.scene.GetRootGameObjects())
+                        if (root.name.StartsWith("FixedStreetGeometry", StringComparison.Ordinal)) root.SetActive(false);
+                RoomContours = new CityRoomContours(value.CitySegmentIndex, value.CurrentRequest.Seed, Layout);
                 RoomContours.AddBoundaries(transform);
             }
-            if (value.CurrentRequest.IsRanch) CreateRanch(value.RunId);
+            if (value.CurrentRequest.PracticeBossDistrict is int district) CreateBossPractice(value.RunId, district);
+            else if (value.CurrentRequest.IsRanch) CreateRanch(value.RunId);
             else CreateRooms(value.RunId);
             MiniMap=gameObject.AddComponent<StreetMiniMap>();MiniMap.Initialize(this);
             var portal=new GameObject("FinalPortal");portal.transform.SetParent(transform,false);
             Portal=portal.AddComponent<FixedMapPortal>();Portal.Initialize(player.GetComponent<SpriteRenderer>().sprite);
+            if (Layout != null) Portal.RoomBounds = Layout.Rooms[4].Bounds;
             if (value.CanEnterSewer) Portal.ReservedPosition = SewerHatch;
             controls = GetComponent<BattleControls>() ?? gameObject.AddComponent<BattleControls>();
             bool stage5 = !value.IsInSewer && (value.CurrentRequest.IsStage5Preview || value.CurrentRequest.IsStage5City);
@@ -144,13 +157,88 @@ namespace Game.StreetMap
             run.Changed += OnPhaseChanged;
             hud.Bind(player);
             string seed = value.CurrentRequest.FixedEncounter == null ? "Тестовый маршрут" : "Seed " + value.CurrentRequest.Seed;
-            hud.SetHint(value.CurrentRequest.IsRanch ? "Ранчо · 5-1 · " + seed + " · E: подбор / выход" :
+            hud.SetHint(practiceRooms != null ? "Пистолет · 100 урона за попадание · Shift: кувырок · Esc: пауза" :
+                value.CurrentRequest.IsRanch ? "Ранчо · 5-1 · " + seed + " · E: подбор / выход" :
                 value.IsInSewer ? value.CitySegmentId + " · Shift: кувырок · E: поиск / выход" : value.CurrentRequest.IsStage5City
                 ? run.CitySegmentId + " · " + seed + " · Shift: кувырок · Esc: пауза"
                 : "1-1 · " + seed + " · WASD / Space / Q · Shift: кувырок · E: подбор / портал · Esc: пауза");
             UpdateRoomLabel();
             OnPhaseChanged();
         }
+
+        private void CreateBossPractice(string runId, int district)
+        {
+            foreach (var root in gameObject.scene.GetRootGameObjects())
+                if (root.name.StartsWith("FixedStreetGeometry", StringComparison.Ordinal)) root.SetActive(false);
+            var arena = StreetMapLayout.Rooms[4];
+            var bounds = arena.Bounds;
+            practiceRooms = new[] { arena };
+            CurrentRoomId = arena.Id;
+            var playerBody = player.GetComponent<Rigidbody2D>();
+            playerBody.position = arena.Center + Vector2.down * 5.4f;
+            player.transform.position = playerBody.position;
+            player.GetComponent<WeaponController>().CityBossPractice = true;
+            Camera.main?.GetComponent<BoundedFollowCamera>()?.Configure(player.transform, MiniMapBounds);
+
+            var sprite = player.GetComponent<SpriteRenderer>().sprite;
+            Color floor = district switch
+            {
+                1 => new Color(.26f,.36f,.42f), 2 => new Color(.26f,.29f,.33f),
+                3 => new Color(.24f,.32f,.25f), _ => new Color(.22f,.26f,.28f)
+            };
+            PaintArena("Пол арены", arena.Center, bounds.size, floor, -8);
+            Vector2 half = (Vector2)bounds.size * .5f;
+            foreach (int side in new[] { -1, 1 })
+            {
+                Wall(arena.Center + Vector2.right * side * (half.x + .26f), new Vector2(.52f, bounds.height + 1));
+                Wall(arena.Center + Vector2.up * side * (half.y + .26f), new Vector2(bounds.width + 1, .52f));
+            }
+            if (district == 2) CityDistrictDressing.DressHelipad(arena.Center, PaintArena);
+            if (district == 3)
+            {
+                var light = new GameObject("Свет факела").AddComponent<SewerLighting>();
+                light.transform.SetParent(transform, false);
+                light.Initialize(player.transform, sprite);
+            }
+            Feedback = gameObject.AddComponent<CityFeedback>();
+            Feedback.Bind(player);
+            var boss = CityHeavyBoss.Create(transform, player.GetComponent<ProjectilePool>().Template, district, arena.Center);
+            boss.EnableCoverNavigation();
+            practiceBossHealth = boss.GetComponent<DamageReceiver>();
+            practiceBossHealth.DamageApplied += UpdatePracticeBossHealth;
+            var spawn = new SpawnPoint("boss", 0, 4, 1.2f, new[] { EnemyTypes.HeavyBoss });
+            var encounter = new EncounterRoom(arena.Id, arena.Center.x, arena.Center.y, bounds.width, bounds.height,
+                new RoomBudget(1, 1, EnemyTypes.Cost(EnemyTypes.HeavyBoss), 1), new[] { spawn }, true);
+            var plan = new RoomPlan(arena.Id, new[] { new WavePlan("boss", 0,
+                new[] { new SpawnPlan("practice/boss", EnemyTypes.HeavyBoss, spawn.PointId) }) });
+            var room = new GameObject("Проверка босса").AddComponent<RoomController>();
+            room.transform.SetParent(transform, false);
+            room.Configure(runId, encounter, plan, player, registry, new MonoBehaviour[] { boss }, Array.Empty<DoorController>());
+            room.Cleared += OnRoomCleared;
+            Rooms = new[] { room };
+
+            void Wall(Vector2 position, Vector2 size)
+            {
+                var wall = PaintArena("Граница арены", position, size, new Color(.48f,.51f,.51f), 0);
+                wall.layer = LayerMask.NameToLayer("World");
+                wall.AddComponent<BoxCollider2D>().size = sprite.bounds.size;
+            }
+
+            GameObject PaintArena(string name, Vector2 position, Vector2 size, Color color, int order)
+            {
+                var tile = new GameObject(name);
+                tile.transform.SetParent(transform, false);
+                tile.transform.position = position;
+                tile.transform.localScale = new Vector3(size.x / sprite.bounds.size.x, size.y / sprite.bounds.size.y, 1);
+                var renderer = tile.AddComponent<SpriteRenderer>();
+                renderer.sprite = sprite;
+                renderer.color = color;
+                renderer.sortingOrder = order;
+                return tile;
+            }
+        }
+
+        private void UpdatePracticeBossHealth(DamageResult result) => UpdateRoomLabel();
 
         private void Update()
         {
@@ -224,11 +312,11 @@ namespace Game.StreetMap
             var sprite = player.GetComponent<SpriteRenderer>().sprite;
             for (int index=0;index<3;index++)
             {
-                var description=map.Rooms[index+1]; var geometry=StreetMapLayout.Rooms[index+1];
+                var description=map.Rooms[index+1]; var geometry=MapRooms[index+1];
                 if (geometry.Id != description.RoomId || geometry.Center != new Vector2(description.CenterX,description.CenterY) || geometry.Bounds.width != description.Width || geometry.Bounds.height != description.Height)
                     throw new InvalidOperationException("Map/contract geometry mismatch.");
-                var gates=new DoorController[2];
-                for (int side=0;side<2;side++)
+                var gates = Layout == null ? new DoorController[2] : BuildLayoutDoors(index + 1, sprite);
+                for (int side=0;Layout == null && side<2;side++)
                 {
                     var gate=new GameObject(description.RoomId+"_Door_"+side).AddComponent<DoorController>();
                     gate.transform.SetParent(transform,false);
@@ -241,10 +329,10 @@ namespace Game.StreetMap
                 var roomPlan = FindRoom(plan, description.RoomId);
                 MonoBehaviour[] actors = seeded ? CreateActors(roomPlan, prefabs, actorRoot.transform) :
                     new MonoBehaviour[] { enemies[index*2], enemies[index*2+1] };
-                room.Configure(runId,description,roomPlan,player,registry,actors,gates);
+                room.Configure(runId,description,roomPlan,player,registry,actors,gates,combatAssets);
                 room.Cleared+=OnRoomCleared; Rooms[index]=room;
             }
-            var elite=StreetMapLayout.Rooms[4];
+            var elite=MapRooms[4];
             var diagnosticPoints=new[]{new SpawnPoint("diagnostic_0",-7,4,.6f,new[]{EnemyTypes.Melee}),new SpawnPoint("diagnostic_1",7,4,.6f,new[]{EnemyTypes.Melee})};
             var description4=new EncounterRoom("elite",elite.Center.x,elite.Center.y,28,24,new RoomBudget(2,2,2,1),diagnosticPoints);
             var plan4=new RoomPlan("elite",new[]{new WavePlan("diagnostic",0,new[]{new SpawnPlan("elite/diagnostic/0",EnemyTypes.Melee,"diagnostic_0"),new SpawnPlan("elite/diagnostic/1",EnemyTypes.Melee,"diagnostic_1")})});
@@ -258,10 +346,9 @@ namespace Game.StreetMap
                 foreach (var spawn in wave.Spawns)
                 {
                     var actor = spawn.EnemyTypeId == EnemyTypes.HeavyBoss
-                        ? CityHeavyBoss.Create(actorRoot.transform, sprite, player.GetComponent<ProjectilePool>().Template,
-                            run.IsInSewer ? 3 : CityRegionRoute.DistrictAt(run.CitySegmentIndex))
-                        : run.IsInSewer ? prefabs.InstantiateActor(spawn.EnemyTypeId, actorRoot.transform)
-                            : combatAssets.CreateElite(spawn.EnemyTypeId, actorRoot.transform);
+                        ? CityHeavyBoss.Create(actorRoot.transform, player.GetComponent<ProjectilePool>().Template,
+                            run.IsInSewer ? 3 : CityRegionRoute.DistrictAt(run.CitySegmentIndex), elite.Center)
+                        : CreateEncounterActor(spawn.EnemyTypeId, prefabs, actorRoot.transform);
                     EnableCoverRouting(actor);
                     actor.name = spawn.SpawnId;
                     actors.Add(actor);
@@ -273,10 +360,40 @@ namespace Game.StreetMap
                 actors4 = new MonoBehaviour[2];
                 for (int i = 0; i < actors4.Length; i++) actors4[i] = Instantiate(enemies[0], actorRoot.transform);
             }
-            var finalGate=new GameObject("EliteDoor").AddComponent<DoorController>();finalGate.transform.SetParent(transform,false);finalGate.Configure(sprite,new Vector2(69,24),new Vector2(.5f,4));
+            var finalGates = Layout == null
+                ? new[] { BuildDoor("EliteDoor", sprite, new Vector2(69,24), new Vector2(.5f,4)) }
+                : BuildLayoutDoors(4, sprite);
             var finalRoom=new GameObject(seeded ? "EliteEncounter" : "EliteDiagnostic").AddComponent<RoomController>();finalRoom.transform.SetParent(transform,false);
-            finalRoom.Configure(runId,description4,plan4,player,registry,actors4,new[]{finalGate},combatAssets);finalRoom.Cleared+=OnRoomCleared;Rooms[3]=finalRoom;
+            finalRoom.Configure(runId,description4,plan4,player,registry,actors4,finalGates,combatAssets);finalRoom.Cleared+=OnRoomCleared;Rooms[3]=finalRoom;
             actorRoot.SetActive(true);
+        }
+
+        private DoorController[] BuildLayoutDoors(int index, Sprite sprite)
+        {
+            var room = MapRooms[index];
+            var gates = new List<DoorController>();
+            foreach (var passage in Layout.Passages)
+            {
+                if (passage.From != index && passage.To != index) continue;
+                var rect = passage.Bounds;
+                Vector2 center = rect.center;
+                var neighbor = MapRooms[passage.From == index ? passage.To : passage.From];
+                bool horizontal = Mathf.Approximately(room.Center.y, neighbor.Center.y);
+                Vector2 position = horizontal
+                    ? new Vector2(center.x < room.Center.x ? rect.xMax : rect.xMin, center.y)
+                    : new Vector2(center.x, center.y < room.Center.y ? rect.yMax : rect.yMin);
+                Vector2 size = horizontal ? new Vector2(.5f, rect.height) : new Vector2(rect.width, .5f);
+                gates.Add(BuildDoor(room.Id + "_Door_" + gates.Count, sprite, position, size));
+            }
+            return gates.ToArray();
+        }
+
+        private DoorController BuildDoor(string name, Sprite sprite, Vector2 position, Vector2 size)
+        {
+            var gate = new GameObject(name).AddComponent<DoorController>();
+            gate.transform.SetParent(transform, false);
+            gate.Configure(sprite, position, size);
+            return gate;
         }
         private void HideDiagnosticMarkers()
         {
@@ -308,7 +425,7 @@ namespace Game.StreetMap
             foreach (var wave in room.Waves)
                 foreach (var spawn in wave.Spawns)
                 {
-                    var actor = prefabs.InstantiateActor(spawn.EnemyTypeId, parent);
+                    var actor = CreateEncounterActor(spawn.EnemyTypeId, prefabs, parent);
                     if (run.FullCityRoute != null)
                     {
                         int district = CityRegionRoute.DistrictAt(run.CitySegmentIndex);
@@ -323,9 +440,30 @@ namespace Game.StreetMap
             return actors.ToArray();
         }
 
+        private MonoBehaviour CreateEncounterActor(string enemyType, FixedEncounterPrefabs prefabs, Transform parent)
+        {
+            if (EnemyTypes.IsElite(enemyType)) return combatAssets.CreateElite(enemyType, parent);
+            if (EnemyTypes.IsDistrictEnemy(enemyType))
+                return CityDistrictEnemy.Create(enemyType, parent, player.GetComponent<ProjectilePool>().Template);
+            var actor = prefabs.InstantiateActor(enemyType, parent);
+            if (run.CurrentRequest.UseCityLayoutVariants)
+            {
+                if (enemyType is EnemyTypes.Jumper or EnemyTypes.Shooter)
+                    actor.GetComponent<DamageReceiver>().Configure(enemyType == EnemyTypes.Jumper ? 33 : 25.5f, 0, 0);
+                int district = run.IsInSewer ? 3 : CityRegionRoute.DistrictAt(run.CitySegmentIndex);
+                Color uniform = district switch
+                {
+                    1 => new Color(.66f,.40f,.38f), 2 => new Color(.58f,.66f,.76f),
+                    3 => new Color(.45f,.48f,.27f), _ => new Color(.72f,.55f,.39f)
+                };
+                actor.GetComponent<SpriteRenderer>().sprite = CityActorArt.Figure("ordinary_" + district, uniform);
+            }
+            return actor;
+        }
+
         private void EnableCoverRouting(MonoBehaviour actor)
         {
-            if (!run.IsInSewer && run.CitySegmentIndex < 5) return;
+            if (!run.CurrentRequest.UseCityLayoutVariants && !run.IsInSewer && run.CitySegmentIndex < 5) return;
             if (actor is EliteEnemy elite) elite.EnableCoverNavigation();
             var perception = actor.GetComponent<EnemyPerception>();
             if (perception == null && actor is SandboxEnemy)
@@ -367,6 +505,11 @@ namespace Game.StreetMap
             foreach (var room in run.FullCityRoute.MapAt(segment).Rooms)
             {
                 if (room.RoomId == "entry") continue;
+                if (room.RoomId == "combat_a" && run.CurrentRequest.UseCityLayoutVariants && segment is 1 or 3)
+                {
+                    DressSewerWater(room, sprite, segment == 3);
+                    continue;
+                }
                 for (int side = -1; side <= 1; side += 2)
                 {
                     Vector2 offset = new Vector2(4.1f * side, (segment % 2 == 0 ? 2.8f : -2.8f) * side);
@@ -383,6 +526,51 @@ namespace Game.StreetMap
                     pipe.transform.localScale = new Vector3(size.x / sprite.bounds.size.x, size.y / sprite.bounds.size.y, 1);
                     pipe.AddComponent<BoxCollider2D>().size = sprite.bounds.size;
                 }
+            }
+        }
+
+        private void DressSewerWater(EncounterRoom room, Sprite sprite, bool twin)
+        {
+            Vector2 origin = new Vector2(room.CenterX, room.CenterY);
+            if (twin)
+            {
+                foreach (float x in new[] { -4.5f, 4.5f })
+                {
+                    Water(new Vector2(x, -6.5f), new Vector2(.8f, 3));
+                    Water(new Vector2(x, .25f), new Vector2(.8f, 4.5f));
+                    Water(new Vector2(x, 6.75f), new Vector2(.8f, 2.5f));
+                    Bridge(new Vector2(x, -3.5f), new Vector2(1.25f, 3));
+                    Bridge(new Vector2(x, 4), new Vector2(1.25f, 3));
+                }
+                return;
+            }
+            foreach (float x in new[] { -8.5f, -2.75f, 2.75f, 8.5f })
+                Water(new Vector2(x, -1.5f), new Vector2(x is -8.5f or 8.5f ? 3f : 2.5f, .8f));
+            foreach (float x in new[] { -5.5f, 0, 5.5f })
+                Bridge(new Vector2(x, -1.5f), new Vector2(3, 1.2f));
+
+            void Water(Vector2 offset, Vector2 size)
+            {
+                if (!CityDistrictDressing.HasClearance(room, offset, size)) return;
+                var water = Tile("Грязная вода", offset, size, new Color(.26f,.39f,.20f));
+                water.layer = LayerMask.NameToLayer("World");
+                water.AddComponent<BoxCollider2D>().size = sprite.bounds.size;
+            }
+
+            void Bridge(Vector2 offset, Vector2 size) =>
+                Tile("Переход над водой", offset, size, new Color(.42f,.47f,.45f));
+
+            GameObject Tile(string label, Vector2 offset, Vector2 size, Color color)
+            {
+                var tile = new GameObject(label);
+                tile.transform.SetParent(transform, false);
+                tile.transform.position = origin + offset;
+                tile.transform.localScale = new Vector3(size.x / sprite.bounds.size.x, size.y / sprite.bounds.size.y, 1);
+                var renderer = tile.AddComponent<SpriteRenderer>();
+                renderer.sprite = sprite;
+                renderer.color = color;
+                renderer.sortingOrder = -6;
+                return tile;
             }
         }
         private void OnRoomCleared(RoomController room)
@@ -442,7 +630,7 @@ namespace Game.StreetMap
             Vector2 location = Portal.transform.position;
             if (run.IsFinalCitySegment)
             {
-                var car = StreetMapLayout.Rooms[4].Center + new Vector2(5, -3);
+                var car = MapRooms[4].Center + new Vector2(5, -3);
                 preview.Tile("Машина эвакуации", car, new Vector2(2.5f, 1.15f), new Color(.32f,.43f,.45f), 1);
                 preview.Tile("Лобовое стекло", car + Vector2.right * .26f, new Vector2(.60f,.85f), new Color(.17f,.24f,.29f), 2);
                 Stage5PreviewController.WorldLabel(preview.transform, car + Vector2.up, "Эвакуация");
@@ -503,6 +691,12 @@ namespace Game.StreetMap
         }
         private void UpdateRoomLabel()
         {
+            if (run.CurrentRequest.PracticeBossDistrict is int district)
+            {
+                hud.SetEncounter($"{HomeScreen.PracticeBossNames[district]}\nБосс · {practiceBossHealth.Health:0}/{practiceBossHealth.MaxHealth:0} HP" +
+                    (Portal.IsOpen ? "\nК выходу · E" : ""));
+                return;
+            }
             if (ranchStage != null)
             {
                 string ranchText = $"{RanchLayout.RoomLabel(CurrentRoomId)} · Встречи {ClearedCount}/{Rooms.Length}";
@@ -673,6 +867,7 @@ namespace Game.StreetMap
         }
         private void DetachCombat()
         {
+            if (practiceBossHealth != null) practiceBossHealth.DamageApplied -= UpdatePracticeBossHealth;
             controls?.ClearHeld(); IsPaused = false; Time.timeScale = 1;
             ranchProgress?.Dispose();
             ranchProgress = null;

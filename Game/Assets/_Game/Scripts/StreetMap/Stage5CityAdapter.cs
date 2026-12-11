@@ -35,10 +35,21 @@ namespace Game.StreetMap
             foreach (var npc in CitySnapshot.Run.Npcs)
             {
                 if (npc.Point.StageId != run.CitySegmentId) continue;
-                if (npc.Kind == ProgressionNpcKind.WeaponDealer)
-                    AddStop(PreviewNpc.Broker, npc.Point.PointId, BrokerRoad, new Vector2(112, -28), npc.PriceCoins);
-                if (npc.Kind == ProgressionNpcKind.BottleDealer)
-                    AddStop(PreviewNpc.Dealer, npc.Point.PointId, DealerRoad, new Vector2(136, -28), npc.PriceCoins);
+                bool broker = npc.Kind == ProgressionNpcKind.WeaponDealer;
+                if (!broker && npc.Kind != ProgressionNpcKind.BottleDealer) continue;
+                Vector2 road = broker ? BrokerRoad : DealerRoad;
+                bool? verticalDoor = null;
+                if (screen.Layout != null)
+                {
+                    var passage = screen.Layout.Passages[broker ? 1 : 2];
+                    var corridor = passage.Bounds;
+                    bool vertical = screen.MapRooms[passage.From].Center.x == screen.MapRooms[passage.To].Center.x;
+                    verticalDoor = vertical;
+                    road = corridor.center - (vertical ? Vector2.right : Vector2.up) * 1.35f;
+                }
+                float interiorX = screen.Layout == null ? 112 : screen.WorldCameraBounds.xMax + 28;
+                var interior = new Vector2(interiorX + (broker ? 0 : 24), -28);
+                AddStop(broker ? PreviewNpc.Broker : PreviewNpc.Dealer, npc.Point.PointId, road, interior, npc.PriceCoins, verticalDoor);
             }
         }
 
@@ -65,7 +76,7 @@ namespace Game.StreetMap
 
         internal void AddMarketCheckout()
         {
-            Vector2 origin = StreetMapLayout.Rooms[1].Center + new Vector2(5.5f, -4.65f);
+            Vector2 origin = MapRooms[1].Center + new Vector2(5.5f, -4.65f);
             for (int lane = -1; lane <= 1; ++lane)
             {
                 Vector2 point = origin + Vector2.right * (lane * 1.55f);

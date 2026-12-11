@@ -27,6 +27,14 @@ namespace Game.UI
         private RectTransform cityProfilePanel;
         private Button stage5ProfileButton;
         private RectTransform stage5ProfilePanel;
+        private CityDepartureView departure;
+        private Button departurePreviewButton;
+        private Button bossPracticeButton;
+        private RectTransform bossPracticePanel;
+        internal static readonly string[] PracticeBossNames =
+        {
+            "1-5 · Стрелок", "2-5 · Ледяной мясник", "3-5 · Босс с лопастью", "4-5 · Иловый затворник"
+        };
         public InputField FixedSeedInput { get; private set; }
         private RunOutcome? outcome;
         private string streetError = "";
@@ -44,7 +52,8 @@ namespace Game.UI
         protected override void OnBound(RunCoordinator value)
         { boundRun=value; outcome=value.LastOutcome; IsShowingResult=outcome.HasValue; diagnostic=value.CurrentRequest.IsStage2Diagnostic; stage2=value.CurrentRequest.IsStage2Route; fixedStreet=value.CurrentRequest.IsFixedStreet1_1; }
         protected override string Title => IsShowingResult
-            ? (boundRun.CurrentRequest.IsRanch ? "Ранчо · 5-1: " + OutcomeLabel :
+            ? (boundRun.CurrentRequest.PracticeBossDistrict is int district ? PracticeBossNames[district] + " · " + OutcomeLabel :
+                boundRun.CurrentRequest.IsRanch ? "Ранчо · 5-1: " + OutcomeLabel :
                 boundRun.CurrentRequest.IsStage5City ? CityResultTitle : fixedStreet ? "1-1: " + OutcomeLabel : diagnostic ? "Stage 2: проверка завершена" : outcome==RunOutcome.Victory ? (stage2 ? "Stage 2: победа" : "Победа") : outcome==RunOutcome.Defeat ? "Поражение" : "Вылазка завершена") : "Убежище";
         private string CityResultTitle => outcome == RunOutcome.Defeat ? "Эвакуация в убежище" :
             outcome == RunOutcome.Victory ? (boundRun.CurrentRequest.VisualPreview != CityVisualPreview.None
@@ -59,7 +68,7 @@ namespace Game.UI
         protected override void Act(RunCoordinator value)
         {
             if (IsShowingResult) { IsShowingResult=false; Refresh(); }
-            else if (HasCity && !Diagnostics) StartSeededStreet(false, true, true);
+            else if (HasCity && !Diagnostics) departure.Begin();
             else value.StartRun(RunRequest.Sandbox());
         }
         protected override bool ShowStreet => Diagnostics && !IsShowingResult && Application.CanStreamedLevelBeLoaded(ScenePaths.Stage3StreetSandbox);
@@ -104,6 +113,15 @@ namespace Game.UI
                 if (Diagnostics) ((RectTransform)cityMapButton.transform).anchoredPosition = new Vector2(440, -20);
                 FullCityButton = CreateMapButton(panel, font, "Начать CITY", new Vector2(440, -96), 215,
                     () => StartSeededStreet(false, true, true));
+                departure = ((RectTransform)panel).gameObject.AddComponent<CityDepartureView>();
+                departure.Initialize(font, StartAfterDeparture, () => ShowCityProfile(panel), Refresh, () => boundRun.Stage5);
+                if (Diagnostics)
+                {
+                    departurePreviewButton = CreateMapButton(panel, font, "Убежище и выезд", new Vector2(440, 57), 215,
+                        () => departure.ShowPreview());
+                    bossPracticeButton = CreateMapButton(panel, font, "Проверка боссов CITY", new Vector2(440, -173), 235,
+                        () => ShowBossPractice(panel));
+                }
             }
             if (StreetButton != null) SeedInput = CreateSeedField(panel, font, "StreetSeed", new Vector2(205, -320), 190, 65);
         }
@@ -143,9 +161,25 @@ namespace Game.UI
                 Stage5PreviewButton.gameObject.SetActive(visible && Diagnostics);
                 stage5ProfileButton.gameObject.SetActive(visible && Diagnostics);
                 Stage5CityButton.gameObject.SetActive(visible && Diagnostics && boundRun.Stage5 != null);
-                cityProfileButton.gameObject.SetActive(visible && boundRun.Stage5 != null);
+                cityProfileButton.gameObject.SetActive(visible && boundRun.Stage5 != null && Diagnostics);
                 cityMapButton.gameObject.SetActive(visible && boundRun.Stage5 != null && !CityWebRelease);
                 FullCityButton.gameObject.SetActive(visible && Diagnostics && boundRun.Stage5 != null);
+                if (!Diagnostics)
+                {
+                    bool showShelter = visible && boundRun.Phase == RunPhase.Home && boundRun.Stage5 != null;
+                    departure.ShowShelter(showShelter);
+                    PrimaryButton.gameObject.SetActive(!showShelter);
+                    foreach (string name in new[] { "Title", "Description", "Status" })
+                        departure.transform.Find(name).gameObject.SetActive(!showShelter);
+                }
+                else
+                {
+                    if (!visible || boundRun.Phase != RunPhase.Home) departure.ShowShelter(false);
+                    departurePreviewButton.gameObject.SetActive(visible && boundRun.Stage5 != null && !departure.IsOpen);
+                    bossPracticeButton.gameObject.SetActive(visible && boundRun.Phase == RunPhase.Home && !departure.IsOpen);
+                    if (!bossPracticeButton.gameObject.activeSelf) bossPracticePanel?.gameObject.SetActive(false);
+                }
+                departure.SetStatus(streetError);
                 Stage5PreviewButton.interactable = FixedStreetButton.interactable &&
                     Stage5PreviewProfile.For(boundRun).Scenario != PreviewProfileScenario.FutureSchema;
                 stage5ProfileButton.interactable = FixedStreetButton.interactable;
@@ -155,6 +189,32 @@ namespace Game.UI
                 if (!visible || !FixedStreetButton.interactable) stage5ProfilePanel.gameObject.SetActive(false);
             }
         }
+
+        private void ShowBossPractice(Transform panel)
+        {
+            if (bossPracticePanel == null)
+            {
+                bossPracticePanel = CreateCityDialog("Проверка боссов CITY", panel, 435);
+                for (int i = 0; i < PracticeBossNames.Length; i++)
+                {
+                    int district = i;
+                    Stage5PreviewView.Button(PracticeBossNames[i], bossPracticePanel,
+                        new Vector2(0, 123 - 62 * i), () =>
+                        {
+                            bossPracticePanel.gameObject.SetActive(false);
+                            boundRun.StartRun(RunRequest.PracticeCityBoss(district));
+                        });
+                }
+                Stage5PreviewView.Label("Урон пистолета за попадание", bossPracticePanel,
+                    Vector2.down * 120, new Vector2(425, 30), 18).text = "Пистолет · 100 урона за попадание";
+                Stage5PreviewView.Button("Закрыть", bossPracticePanel, Vector2.down * 166,
+                    () => bossPracticePanel.gameObject.SetActive(false));
+            }
+            bossPracticePanel.SetAsLastSibling();
+            bossPracticePanel.gameObject.SetActive(true);
+        }
+
+        private void StartAfterDeparture() => StartSeededStreet(false, true, true, useLayoutVariants: true);
         private Button CreateMapButton(Transform panel, Font font, string title, Vector2 pos, float width, Action start)
         {
             var rect = new GameObject("FixedStreet1_1", typeof(RectTransform), typeof(Image), typeof(Button)).GetComponent<RectTransform>();
@@ -268,7 +328,12 @@ namespace Game.UI
         private void ShowCityProfile(Transform parent)
         {
             cityMapPanel?.gameObject.SetActive(false);
-            if (cityProfilePanel != null) { cityProfilePanel.gameObject.SetActive(true); return; }
+            if (cityProfilePanel != null)
+            {
+                cityProfilePanel.SetAsLastSibling();
+                cityProfilePanel.gameObject.SetActive(true);
+                return;
+            }
             cityProfilePanel = CreateCityDialog("Профиль City", parent, 405);
             var balance = Stage5PreviewView.Label("Баланс City", cityProfilePanel, Vector2.up * 120, new Vector2(435, 42), 22);
             var state = Stage5PreviewView.Label("Статус City", cityProfilePanel, Vector2.up * 73, new Vector2(430, 48), 17);
@@ -370,7 +435,7 @@ namespace Game.UI
         }
 
         private void StartSeededStreet(bool stage5Preview, bool city = false, bool fullCity = false,
-            CityVisualPreview visualPreview = CityVisualPreview.None)
+            CityVisualPreview visualPreview = CityVisualPreview.None, bool useLayoutVariants = false)
         {
             if (stage5Preview && Stage5PreviewProfile.For(boundRun).Scenario == PreviewProfileScenario.FutureSchema) return;
             if (!TryReadSeed(visualPreview != CityVisualPreview.None, out int seed)) return;
@@ -403,7 +468,7 @@ namespace Game.UI
                         string.Join("+", System.Linq.Enumerable.Select(wave.Spawns, spawn => spawn.SpawnId + "/" + spawn.EnemyTypeId + "@" + spawn.PointId)))))));
             try
             {
-                boundRun.StartRun(city ? RunRequest.Stage5City(result.Plan, fullCity, visualPreview) :
+                boundRun.StartRun(city ? RunRequest.Stage5City(result.Plan, fullCity, visualPreview, useLayoutVariants) :
                     stage5Preview ? RunRequest.Stage5Preview(result.Plan) : RunRequest.FixedStreet1_1(result.Plan));
             }
             catch (InvalidOperationException exception)

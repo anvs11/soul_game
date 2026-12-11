@@ -28,6 +28,8 @@ namespace Game.Core
         public bool IsStage5Preview { get; }
         public bool IsStage5City { get; }
         public bool IsFullCity { get; }
+        public int? PracticeBossDistrict { get; }
+        public bool UseCityLayoutVariants { get; }
         public bool IsRanchPreview { get; }
         public bool IsRanch { get; }
         public CityVisualPreview VisualPreview { get; }
@@ -41,7 +43,8 @@ namespace Game.Core
 
         public RunRequest(string arenaId, int seed, bool isStage2Route = false, EncounterPlan fixedEncounter = null,
             bool stage5Preview = false, bool stage5City = false, bool fullCity = false,
-            CityVisualPreview visualPreview = CityVisualPreview.None, bool ranch = false, bool ranchPreview = false)
+            CityVisualPreview visualPreview = CityVisualPreview.None, bool ranch = false, bool ranchPreview = false,
+            bool useCityLayoutVariants = false, int? practiceBossDistrict = null)
         {
             ArenaId = arenaId;
             Seed = seed;
@@ -50,6 +53,8 @@ namespace Game.Core
             IsStage5Preview = stage5Preview;
             IsStage5City = stage5City;
             IsFullCity = fullCity;
+            UseCityLayoutVariants = fullCity && useCityLayoutVariants;
+            PracticeBossDistrict = practiceBossDistrict;
             IsRanchPreview = ranchPreview;
             IsRanch = ranch || ranchPreview;
             VisualPreview = visualPreview;
@@ -58,6 +63,8 @@ namespace Game.Core
         public static RunRequest StreetRun(int seed = 0) => new RunRequest(ScenePaths.Stage3StreetSandbox, seed);
 
         public static RunRequest FixedStreet1_1(int seed = 0) => new RunRequest(ScenePaths.Stage4StreetMap, seed);
+        internal static RunRequest PracticeCityBoss(int district) =>
+            new RunRequest(ScenePaths.Stage4StreetMap, 0, practiceBossDistrict: district);
         public static RunRequest FixedStreet1_1(EncounterPlan plan) =>
             new RunRequest(ScenePaths.Stage4StreetMap, plan.Seed, fixedEncounter: plan);
 
@@ -70,9 +77,11 @@ namespace Game.Core
         public static RunRequest Ranch(EncounterPlan plan) =>
             new RunRequest(ScenePaths.Stage4StreetMap, plan.Seed, fixedEncounter: plan, ranch: true);
 
-        public static RunRequest Stage5City(EncounterPlan plan, bool fullCity = false, CityVisualPreview preview = CityVisualPreview.None) =>
+        public static RunRequest Stage5City(EncounterPlan plan, bool fullCity = false, CityVisualPreview preview = CityVisualPreview.None,
+            bool useCityLayoutVariants = false) =>
             new RunRequest(ScenePaths.Stage4StreetMap, plan.Seed, fixedEncounter: plan, stage5City: true,
-                fullCity: fullCity || preview != CityVisualPreview.None, visualPreview: preview);
+                fullCity: fullCity || preview != CityVisualPreview.None, visualPreview: preview,
+                useCityLayoutVariants: useCityLayoutVariants);
 
         public static RunRequest Stage2(int seed = 0) => new RunRequest(ScenePaths.Stage2CombatSandbox, seed, true);
 

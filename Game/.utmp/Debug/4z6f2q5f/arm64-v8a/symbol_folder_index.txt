@@ -1,0 +1,1 @@
+C:\Users\user\projects\soul_game\Game\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\build\intermediates\cxx\Debug\4z6f2q5f\obj\arm64-v8a

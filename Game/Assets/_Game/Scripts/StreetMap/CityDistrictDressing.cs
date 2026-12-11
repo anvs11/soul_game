@@ -24,6 +24,7 @@ namespace Game.StreetMap
             int district = CityRegionRoute.DistrictAt(segmentIndex);
             if (district == 0)
             {
+                if (view.HasReleaseLayout) AddStreetCover(view, map, segmentIndex);
                 DressStreet(view, segmentIndex);
                 return;
             }
@@ -32,7 +33,7 @@ namespace Game.StreetMap
             string name = CityRegionDefinition.Load().DistrictAt(segmentIndex).DisplayName;
             string entry = market ? $"{name} · секция {segmentIndex - 4}" :
                 roof ? "Крыша" : $"{name} · этаж {segmentIndex - 9}";
-            Stage5PreviewController.WorldLabel(view.transform, StreetMapLayout.Entry + Vector2.up * 2.3f, entry);
+            Stage5PreviewController.WorldLabel(view.transform, view.MapRooms[0].Center + Vector2.up * 2.3f, entry);
 
             foreach (var room in map.Rooms)
             {
@@ -65,12 +66,94 @@ namespace Game.StreetMap
                 }
             }
             if (segmentIndex == 5) view.AddMarketCheckout();
+            if (roof) DressHelipad(view.MapRooms[4].Center, view.Tile);
+        }
+
+        private static void AddStreetCover(Stage5PreviewController view, EncounterMap map, int segment)
+        {
+            foreach (var room in map.Rooms)
+            {
+                if (room.RoomId == "entry" || room.IsElite) continue;
+                var roomCenter = new Vector2(room.CenterX, room.CenterY);
+                var offsets = new[] { new Vector2(-4.3f, -.8f), new Vector2(4.4f, -2.2f),
+                    new Vector2(3.9f, .8f), new Vector2(-4.1f, 4f) };
+                int added = 0;
+                foreach (var offset in offsets)
+                {
+                    bool signal = (segment + added) % 2 == 0;
+                    var size = signal ? new Vector2(1.7f,.45f) : new Vector2(.76f,.76f);
+                    Vector2 center = roomCenter + offset;
+                    if (!HasClearance(room, offset, size) || view.RoomContours?.Overlaps(center, size) == true) continue;
+                    var prop = view.Tile(signal ? "Упавший светофор" : "Горящая бочка", center, size,
+                        signal ? new Color(.38f,.46f,.46f) : new Color(.44f,.24f,.16f), 1);
+                    prop.layer = LayerMask.NameToLayer("World");
+                    prop.AddComponent<BoxCollider2D>().size = prop.GetComponent<SpriteRenderer>().sprite.bounds.size;
+                    view.Tile(signal ? "Линзы светофора" : "Отблеск огня",
+                        center + Vector2.right * (signal ? .58f : 0), new Vector2(.30f,.24f),
+                        signal ? new Color(.87f,.62f,.24f) : new Color(.94f,.46f,.18f), 2);
+                    if (++added == 2) break;
+                }
+            }
+        }
+
+        internal static void DressHelipad(Vector2 center,
+            System.Func<string, Vector2, Vector2, Color, int, GameObject> tile)
+        {
+            var paint = new Color(.78f, .74f, .56f);
+            for (int i = 0; i < 32; i++)
+            {
+                float angle = i * 360f / 32;
+                Vector2 offset = Quaternion.Euler(0, 0, angle) * Vector2.right * 5.3f;
+                var stripe = tile("Разметка вертолётной площадки", center + offset,
+                    new Vector2(.16f, 1.05f), paint, -6);
+                stripe.transform.rotation = Quaternion.Euler(0, 0, angle);
+            }
+            tile("Посадочная отметка", center, new Vector2(1.7f,.20f), paint, -6);
+            foreach (int side in new[] { -1, 1 })
+                tile("Посадочная отметка", center + Vector2.right * side * .75f,
+                    new Vector2(.20f,2), paint, -6);
+
+            var wreck = center + new Vector2(4, 1);
+            tile("Корпус вертолёта", wreck + Vector2.right * 1.35f,
+                new Vector2(2.7f,1.35f), new Color(.30f,.39f,.39f), -3);
+            tile("Стекло кабины", wreck + Vector2.right * .48f,
+                new Vector2(.70f,1.09f), new Color(.15f,.23f,.27f), -2);
+            tile("Хвост вертолёта", wreck + Vector2.right * 3.08f,
+                new Vector2(1.4f,.42f), new Color(.24f,.29f,.30f), -3);
+            tile("Провода", center + Vector2.up * 8, new Vector2(8,.08f), new Color(.20f,.22f,.24f), -2);
         }
 
         private static void DressStreet(Stage5PreviewController view, int segmentIndex)
         {
-            if (segmentIndex == 0) return;
-            Vector2 street = StreetMapLayout.Rooms[1].Center;
+            if (segmentIndex == 0)
+            {
+                var corridor = view.MapCorridors[0];
+                var paint = new Color(.63f, .59f, .44f);
+                bool horizontal = view.MapRooms[0].Center.y == view.MapRooms[1].Center.y;
+                int length = horizontal ? corridor.width : corridor.height;
+                Vector2 axis = horizontal ? Vector2.right : Vector2.up;
+                for (int step = 1; step < length; step += 2)
+                    view.Tile("Осевая разметка", (Vector2)corridor.center + axis * (step - length / 2f),
+                        horizontal ? new Vector2(.85f, .12f) : new Vector2(.12f, .85f), paint, -7);
+                Vector2 sign = view.MapRooms[0].Center + (horizontal ? new Vector2(3.15f, 2.6f) : new Vector2(0, 3.55f));
+                view.Tile("Уличный указатель", sign, new Vector2(3.25f, .85f), new Color(.08f,.18f,.18f), -5);
+                view.Tile("Край указателя", sign + Vector2.down * .36f, new Vector2(3.25f, .09f), paint, -4);
+                WorldSign(view, sign + Vector2.left * .35f, "На улицу");
+                Vector2 arrow = sign + Vector2.right * 1.02f;
+                float heading = horizontal ? 0 : 90;
+                ArrowPart(Vector2.zero, .49f, heading);
+                ArrowPart(new Vector2(.15f,.12f), .28f, heading - 45);
+                ArrowPart(new Vector2(.15f,-.12f), .28f, heading + 45);
+                return;
+
+                void ArrowPart(Vector2 offset, float length, float angle)
+                {
+                    Vector2 center = arrow + (Vector2)(Quaternion.Euler(0, 0, heading) * offset);
+                    var mark = view.Tile("Стрелка", center, new Vector2(length, .10f), paint, 2);
+                    mark.transform.rotation = Quaternion.Euler(0, 0, angle);
+                }
+            }
+            Vector2 street = view.MapRooms[1].Center;
             if (segmentIndex == 1)
             {
                 Vector2 crossing = street - Vector2.right * 6;
@@ -81,7 +164,7 @@ namespace Game.StreetMap
                 return;
             }
             if (segmentIndex != 2) return;
-            Vector2 yard = StreetMapLayout.Rooms[3].Center;
+            Vector2 yard = view.MapRooms[3].Center;
             for (int side = -1; side <= 1; side += 2)
             {
                 Vector2 verge = yard + new Vector2(side * 5.2f, 4.8f);

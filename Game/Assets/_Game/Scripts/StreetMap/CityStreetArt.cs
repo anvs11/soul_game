@@ -11,7 +11,9 @@ namespace Game.StreetMap
 
         internal void Build(CityRoomContours contours, int district = 0, bool rooftop = false)
         {
-            const int left = -18, bottom = -19, width = 128, height = 66;
+            var bounds = contours?.WorldBounds ?? StreetMapLayout.CameraBounds;
+            int left = Mathf.FloorToInt(bounds.xMin) - 10, bottom = Mathf.FloorToInt(bounds.yMin) - 10;
+            int width = Mathf.CeilToInt(bounds.width) + 20, height = Mathf.CeilToInt(bounds.height) + 20;
             atlas = new Texture2D(width * PixelsPerCell, height * PixelsPerCell, TextureFormat.RGBA32, false)
             {
                 name = "City streets and masonry",
@@ -24,15 +26,16 @@ namespace Game.StreetMap
             {
                 var cell = new Vector2Int(left + column, bottom + row);
                 bool road = Walkable(cell);
+                bool west = !Walkable(cell + Vector2Int.left), east = !Walkable(cell + Vector2Int.right);
+                bool south = !Walkable(cell + Vector2Int.down), north = !Walkable(cell + Vector2Int.up);
                 bool border = district > 0 && !road && !rooftop &&
-                    (Walkable(cell + Vector2Int.up) || Walkable(cell + Vector2Int.down) ||
-                    Walkable(cell + Vector2Int.left) || Walkable(cell + Vector2Int.right));
+                    (!north || !south || !west || !east);
                 for (int localY = 0; localY < PixelsPerCell; ++localY)
                 for (int localX = 0; localX < PixelsPerCell; ++localX)
                 {
                     int x = column * PixelsPerCell + localX, y = row * PixelsPerCell + localY;
                     pixels[y * atlas.width + x] = district == 0
-                        ? (road ? Asphalt(cell, localX, localY) : Building(cell, x, y))
+                        ? (road ? Asphalt(cell, localX, localY, west, east, south, north) : Building(cell, x, y))
                         : district == 3 ? Sewer(x, y, road, border) : Interior(cell, x, y, road, border, district, rooftop);
                 }
             }
@@ -138,12 +141,9 @@ namespace Game.StreetMap
             return new Color32(65, 70, 73, 255);
         }
 
-        private static Color32 Asphalt(Vector2Int cell, int x, int y)
+        private static Color32 Asphalt(Vector2Int cell, int x, int y, bool west, bool east, bool south, bool north)
         {
-            bool curb = x < 3 && !StreetMapLayout.IsWalkable(cell + Vector2Int.left) ||
-                x > 6 && !StreetMapLayout.IsWalkable(cell + Vector2Int.right) ||
-                y < 3 && !StreetMapLayout.IsWalkable(cell + Vector2Int.down) ||
-                y > 6 && !StreetMapLayout.IsWalkable(cell + Vector2Int.up);
+            bool curb = x < 3 && west || x > 6 && east || y < 3 && south || y > 6 && north;
             int impression = Math.Abs((cell.x * 23 + cell.y * 37 + x * 13 + y * 19) % 17);
             if (curb) return new Color32((byte)(78 + impression), (byte)(77 + impression), (byte)(67 + impression), 255);
             bool stoneSeam = y % 5 == 0 || (x + (y < 5 ? 0 : 3)) % 5 == 0;

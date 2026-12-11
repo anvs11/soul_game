@@ -60,9 +60,9 @@ namespace Game.StreetMap
             corpseArmor = corpseWithArmor == null ? 0 : RollArmorAmount(session, corpseWithArmor);
             int medkitBudget = 2;
             int armorBudget = corpseWithArmor == null ? 4 : 3;
-            for (int i = 1; i < StreetMapLayout.Rooms.Count; i++)
+            for (int i = 1; i < map.MapRooms.Count; i++)
             {
-                var room = StreetMapLayout.Rooms[i];
+                var room = map.MapRooms[i];
                 string key = "supply/" + room.Id;
                 int side = session.Roll(key + "/side", 2) == 0 ? -1 : 1;
                 float y = session.Roll(key + "/height", 2) == 0 ? -3.4f : 3.4f;
@@ -126,8 +126,8 @@ namespace Game.StreetMap
                 caches.Add(cache);
             }
 
-            var barrel = StreetMapLayout.Rooms[2].Center + new Vector2(-8.3f, 0);
-            Vector2 entry = StreetMapLayout.Entry + new Vector2(4.7f, 3.7f);
+            var barrel = map.MapRooms[2].Center + new Vector2(-8.3f, 0);
+            Vector2 entry = map.MapRooms[0].Center + new Vector2(4.7f, 3.7f);
             if (district == 0)
             {
                 AddArmorSpot(session, "supply/barrel", "Бочка со снабжением", "E · Обыскать бочку",

@@ -196,6 +196,26 @@ namespace Game.Tests
         }
 
         [Test]
+        public void WorkshopArmorChargesOnceAndPreservesSelectedStarterAcrossReload()
+        {
+            var repository = new JsonSaveRepository(folder);
+            Store(repository, 0, 100);
+            var session = new CityProgressionSession(() => 0, repository);
+            AssertApplied(session.BuyHomeUnlock(new ProgressionCommandKey(null, "pistol-purchase"), "unlock-city-pistol"));
+            const string armor = "workshop-armor-1";
+            var armorPurchase = new ProgressionCommandKey(null, "armor-purchase");
+            AssertApplied(session.BuyHomeUnlock(armorPurchase, armor));
+
+            var reopened = new CityProgressionSession(() => 0, repository);
+            Assert.That(reopened.BuyHomeUnlock(armorPurchase, armor).Status, Is.EqualTo(ProgressionStatus.Replayed));
+            Assert.That(reopened.BuyHomeUnlock(new ProgressionCommandKey(null, "armor-again"), armor).Failure,
+                Is.EqualTo(ProgressionFailure.AlreadyPurchased));
+            Assert.That(reopened.Snapshot.Profile.ConfirmedCrystals, Is.Zero);
+            Assert.That(reopened.Snapshot.Profile.SelectedWeaponId, Is.EqualTo("pistol-city"));
+            Assert.That(reopened.Snapshot.Profile.UnlockedIds, Does.Contain(armor));
+        }
+
+        [Test]
         public void CityStarterSelectionSurvivesRestartWithoutChargingAgain()
         {
             var repository = new JsonSaveRepository(folder);

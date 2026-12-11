@@ -36,10 +36,12 @@ namespace Game.StreetMap
             }
             return new EncounterMap("fixed_street_1_1",Version,result);
         }
-        public static HashSet<Vector2Int> Reachable(float radius)
+        public static HashSet<Vector2Int> Reachable(float radius) => Reachable(radius, null);
+
+        internal static HashSet<Vector2Int> Reachable(float radius, CityRoomContours contours)
         {
             Physics2D.SyncTransforms();int mask=LayerMask.GetMask("World");
-            var floor=new HashSet<Vector2Int>(StreetMapLayout.WalkableCells());var seen=new HashSet<Vector2Int>();var queue=new Queue<Vector2Int>();
+            var seen=new HashSet<Vector2Int>();var queue=new Queue<Vector2Int>();
             var start=Vector2Int.FloorToInt(StreetMapLayout.Entry);seen.Add(start);queue.Enqueue(start);
             var dirs=new[]{Vector2Int.up,Vector2Int.down,Vector2Int.left,Vector2Int.right};
             while(queue.Count>0)
@@ -48,7 +50,8 @@ namespace Game.StreetMap
                 foreach(var dir in dirs)
                 {
                     var next=cell+dir;var point=(Vector2)next+Vector2.one*.5f;
-                    if(!floor.Contains(next)||seen.Contains(next)||Physics2D.OverlapCircle(point,radius,mask)||Physics2D.CircleCast(center,radius,dir,1,mask))continue;
+                    if(seen.Contains(next)||!(contours?.IsWalkable(next) ?? StreetMapLayout.IsWalkable(next))||
+                        Physics2D.OverlapCircle(point,radius,mask)||Physics2D.CircleCast(center,radius,dir,1,mask))continue;
                     seen.Add(next);queue.Enqueue(next);
                 }
             }

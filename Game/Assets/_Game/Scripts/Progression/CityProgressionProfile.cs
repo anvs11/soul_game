@@ -8,6 +8,9 @@ namespace Game.Progression
     public sealed partial class CityProgressionSession
     {
         private static readonly ProgressionHomeOffer DefaultHomeOffer = new("unlock-city-pistol", "pistol-city", 20);
+        internal const string ArmorUpgradeId = "workshop-armor-1";
+        internal const int ArmorUpgradePrice = 80;
+        internal const int ArmorUpgradeBonus = 5;
         private readonly ISaveRepository saves;
         private readonly ProgressionHomeOffer homeOffer;
         private ProfileData profile;
@@ -44,15 +47,18 @@ namespace Game.Progression
                     if (purchase.actionId == key.ActionId)
                         return purchase.offerId == offerId ? Replayed : Reject(ProgressionFailure.Conflict);
                 if (run != null || profile.activeRun.Exists) return Reject(ProgressionFailure.WrongPhase);
-                if (offerId != homeOffer.OfferId) return Reject(ProgressionFailure.UnknownTarget);
-                if (profile.unlockedIds.Contains(homeOffer.UnlockId)) return Reject(ProgressionFailure.AlreadyPurchased);
-                if (profile.confirmedCrystals < homeOffer.PriceCrystals)
+                bool armor = offerId == ArmorUpgradeId;
+                if (!armor && offerId != homeOffer.OfferId) return Reject(ProgressionFailure.UnknownTarget);
+                string unlockId = armor ? ArmorUpgradeId : homeOffer.UnlockId;
+                int price = armor ? ArmorUpgradePrice : homeOffer.PriceCrystals;
+                if (profile.unlockedIds.Contains(unlockId)) return Reject(ProgressionFailure.AlreadyPurchased);
+                if (profile.confirmedCrystals < price)
                     return Reject(ProgressionFailure.InsufficientCrystals);
 
                 var next = profile.Copy();
-                next.confirmedCrystals -= homeOffer.PriceCrystals;
-                next.unlockedIds = next.unlockedIds.Append(homeOffer.UnlockId).ToArray();
-                next.selectedWeaponId = homeOffer.UnlockId;
+                next.confirmedCrystals -= price;
+                next.unlockedIds = next.unlockedIds.Append(unlockId).ToArray();
+                if (!armor) next.selectedWeaponId = unlockId;
                 next.homePurchases = next.homePurchases.Append(new HomePurchaseReceipt
                 {
                     actionId = key.ActionId,

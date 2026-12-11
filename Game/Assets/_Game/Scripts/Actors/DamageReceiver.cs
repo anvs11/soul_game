@@ -48,6 +48,14 @@ namespace Game.Actors
             state = restored;
             protectedUntil = 0;
         }
+        internal void ApplyStartingArmorBonus(int amount)
+        {
+            if (amount <= 0) return;
+            if (State.IsDead || State.CurrentHealth != State.MaxHealth || State.CurrentArmor != State.MaxArmor)
+                throw new InvalidOperationException("Apply the armor bonus before restoring a transferred loadout.");
+            initialArmor += amount;
+            state = new HealthState(initialHealth, initialArmor);
+        }
         public DamageResult ApplyDamage(in DamagePacket packet)
         {
             if (!isActiveAndEnabled || !CanReceiveHits || Time.timeAsDouble < protectedUntil) return default;

@@ -580,12 +580,12 @@ namespace Game.Tests
 
         private static IEnumerator ClearPreviewRoom(StreetMapScreen map, Rigidbody2D body, int index)
         {
-            Park(body, StreetMapLayout.Rooms[index + 1].Center);
+            Park(body, map.MapRooms[index + 1].Center);
             var room = map.Rooms[index];
             yield return Until(() => room.State.AliveCount == room.State.Plan.Waves[0].Spawns.Count);
             var actors = Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)
                 .Where(actor => actor is IEnemyTarget target && !target.IsDead).ToArray();
-            Assert.That(actors.Length, Is.InRange(6, 8));
+            Assert.That(actors.Length, Is.EqualTo(room.State.Plan.Waves[0].Spawns.Count));
             foreach (var actor in actors)
             {
                 Kill(actor);
@@ -895,11 +895,19 @@ namespace Game.Tests
             boot.Coordinator.SetStage5Runtime(new Stage5Runtime(directory));
             var home = Object.FindFirstObjectByType<HomeScreen>();
             home.FixedSeedInput.text = "5";
-            home.FullCityButton.onClick.Invoke();
+            Button FindDepartureButton(string label) => home.GetComponentsInChildren<Button>()
+                .Single(button => button.GetComponentInChildren<Text>()?.text == label);
+            FindDepartureButton("Убежище и выезд").onClick.Invoke();
+            FindDepartureButton("Через дверь в CITY").onClick.Invoke();
+            Assert.That(boot.Coordinator.Phase, Is.EqualTo(RunPhase.Home));
+            FindDepartureButton("Дальше").onClick.Invoke();
+            Assert.That(boot.Coordinator.Phase, Is.EqualTo(RunPhase.Home));
+            FindDepartureButton("Выйти на улицу").onClick.Invoke();
             var coordinator = boot.Coordinator;
             yield return Until(() => coordinator.Phase == RunPhase.InArena, coordinator.Error);
             string runId = coordinator.RunId;
             int lastBalance = 0;
+            string priorLayout = null;
             for (int segment = 0; segment < 15; segment++)
             {
                 yield return Until(() => coordinator.Phase == RunPhase.InArena &&
@@ -911,8 +919,10 @@ namespace Game.Tests
                 Assert.That(progression.Run.StageId, Is.EqualTo(CityRegionRoute.IdAt(segment)));
                 Assert.That(progression.Profile.CompletedRegionIds, Is.Empty);
                 Assert.That(progression.Profile.ConfirmedCrystals, Is.EqualTo(lastBalance));
-                var reachable = StreetMapCatalog.Reachable(.45f);
-                foreach (var room in StreetMapLayout.Rooms)
+                Assert.That(screen.Layout.Id, Is.Not.EqualTo(priorLayout), $"segment {segment}");
+                priorLayout = screen.Layout.Id;
+                var reachable = StreetMapCatalog.Reachable(.45f, screen.RoomContours);
+                foreach (var room in screen.MapRooms)
                     Assert.That(reachable.Contains(Vector2Int.FloorToInt(room.Center)), Is.True, $"{segment}/{room.Id}");
                 var props = screen.GetComponentsInChildren<Transform>();
                 Assert.That(props.Any(prop => prop.name.StartsWith("Ящик · ", StringComparison.Ordinal)), Is.False);
@@ -921,7 +931,7 @@ namespace Game.Tests
                 if (police.Length == 1)
                 {
                     var cell = Vector2Int.FloorToInt(police[0].position);
-                    Assert.That(StreetMapLayout.Rooms[1].Bounds.Contains(cell) && reachable.Contains(cell), Is.True);
+                    Assert.That(screen.MapRooms[1].Bounds.Contains(cell) && reachable.Contains(cell), Is.True);
                 }
                 if (segment == 0) Apply(screen.Player.GetComponent<DamageReceiver>(), 58);
                 else Assert.That(screen.Player.ReadSnapshot().Health, Is.EqualTo(72));
@@ -935,7 +945,7 @@ namespace Game.Tests
                         Assert.That(screen.Player.ReadSnapshot().ReserveAmmo, Is.EqualTo(prior));
                         Assert.That(GameObject.Find("Патроны · 5,56 мм"), Is.Not.Null);
                     }
-                    Park(body, StreetMapLayout.Entry + new Vector2(-3.4f, -1.3f));
+                    Park(body, screen.MapRooms[0].Center + new Vector2(-3.4f, -1.3f));
                     screen.TryExit();
                     int pack = segment == 5 ? 18 : 6;
                     Assert.That(screen.Player.ReadSnapshot().MagazineCapacity, Is.EqualTo(pack));
@@ -958,11 +968,16 @@ namespace Game.Tests
                         point.ClearanceRadius, LayerMask.GetMask("World")), Is.Null, $"{segment}/{point.PointId}");
                 for (int room = 0; room < 3; room++)
                     yield return ClearPreviewRoom(screen, body, room);
-                Park(body, StreetMapLayout.Rooms[4].Center);
                 bool bossRoom = CityRegionRoute.IsBoss(segment);
-                yield return Until(() => screen.Rooms[3].State.AliveCount == (bossRoom ? 1 : 3));
-                if (bossRoom) Assert.That(Object.FindFirstObjectByType<CityHeavyBoss>(), Is.Not.Null);
-                foreach (var enemy in Object.FindObjectsByType<EliteEnemy>(FindObjectsSortMode.None)) Kill(enemy);
+                if (segment % 5 is 0 or 1 or 3)
+                    yield return ClearPreviewRoom(screen, body, 3);
+                else
+                {
+                    Park(body, screen.MapRooms[4].Center);
+                    yield return Until(() => screen.Rooms[3].State.AliveCount == (bossRoom ? 1 : 3));
+                    if (bossRoom) Assert.That(Object.FindFirstObjectByType<CityHeavyBoss>(), Is.Not.Null);
+                    foreach (var enemy in Object.FindObjectsByType<EliteEnemy>(FindObjectsSortMode.None)) Kill(enemy);
+                }
                 yield return Until(() => screen.Portal.IsOpen);
                 lastBalance = coordinator.Stage5.Session.Snapshot.Profile.ConfirmedCrystals;
                 Park(body, screen.Portal.transform.position);
@@ -1677,6 +1692,46 @@ namespace Game.Tests
             Apply(hero.GetComponent<DamageReceiver>(), 999);
             Assert.That(ammo.TryCollect(hero), Is.Zero);
             Assert.That(ammo.Remaining, Is.EqualTo(4));
+        }
+
+        [UnityTest]
+        public IEnumerator CityBossPractice_StartsOneBossAndLeavesTheProfileUntouched()
+        {
+            var run = boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            long revision = run.Stage5.Session.Snapshot.Profile.Revision;
+            for (int district = 0; district < 4; district++)
+            {
+                run.StartRun(RunRequest.PracticeCityBoss(district));
+                yield return Until(() => run.Phase == RunPhase.InArena, run.Error);
+                var screen = Object.FindFirstObjectByType<StreetMapScreen>();
+                Assert.That(screen.Rooms, Has.Length.EqualTo(1));
+                Assert.That(screen.Player.GetComponent<WeaponController>().CityBossPractice, Is.True);
+                yield return Until(() => screen.Rooms[0].State.AliveCount == 1);
+                Assert.That(Object.FindObjectsByType<CityHeavyBoss>(FindObjectsSortMode.None), Has.Length.EqualTo(1));
+                screen.Leave();
+                yield return Until(() => run.Phase == RunPhase.Home, run.Error);
+            }
+            Assert.That(run.Stage5.Session.Snapshot.Profile.Revision, Is.EqualTo(revision));
+        }
+
+        [UnityTest]
+        public IEnumerator CityMarketBoss_CrossingBothThresholdsCreatesHazardsAndDeathClearsThem()
+        {
+            yield return StartMap();
+            var hero = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            Vector2 arena = StreetMapLayout.Rooms[4].Center;
+            var boss = CityHeavyBoss.Create(hero.transform.parent, hero.GetComponent<ProjectilePool>().Template, 1, arena);
+            boss.transform.position = arena + Vector2.up * 4;
+            boss.Initialize(Object.FindFirstObjectByType<TargetRegistry>(), hero);
+            boss.gameObject.SetActive(true);
+            Assert.That(Apply(boss.GetComponent<DamageReceiver>(), 250), Is.True);
+            yield return Until(() => GameObject.Find("Тухлая рыба") != null, "Fish phase did not follow the ice volleys.");
+            Assert.That(Object.FindObjectsByType<CityBossRat>(FindObjectsSortMode.None).Length, Is.InRange(1, 4));
+            Assert.That(Apply(boss.GetComponent<DamageReceiver>(), 999), Is.True);
+            yield return null;
+            Assert.That(GameObject.Find("Тухлая рыба"), Is.Null);
+            Assert.That(Object.FindObjectsByType<CityBossRat>(FindObjectsSortMode.None), Is.Empty);
         }
 
         [UnityTest]

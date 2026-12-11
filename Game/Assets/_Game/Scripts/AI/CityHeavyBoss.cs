@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Game.AI
 {
-    public sealed class CityHeavyBoss : EliteEnemy
+    public sealed partial class CityHeavyBoss : EliteEnemy
     {
         private readonly Vector2[] directions = new Vector2[12];
         private readonly SpriteRenderer[] telegraphs = new SpriteRenderer[12];
@@ -15,15 +15,16 @@ namespace Game.AI
         private bool warning;
         public override string EnemyTypeId => EnemyTypes.HeavyBoss;
 
-        internal static CityHeavyBoss Create(Transform parent, Sprite sprite, Projectile template, int district)
+        internal static CityHeavyBoss Create(Transform parent, Projectile template, int district,
+            Vector2 arenaCenter = default)
         {
             var actor = new GameObject("City boss");
             actor.SetActive(false);
             actor.transform.SetParent(parent, false);
             var skin = actor.AddComponent<SpriteRenderer>();
-            skin.sprite = sprite;
-            skin.color = district switch { 0 => new Color(.85f,.32f,.16f), 1 => new Color(.8f,.51f,.19f),
+            Color clothing = district switch { 0 => new Color(.85f,.32f,.16f), 1 => new Color(.89f,.88f,.76f),
                 3 => new Color(.48f,.75f,.31f), _ => new Color(.62f,.43f,.83f) };
+            skin.sprite = CityActorArt.Figure("boss_" + district, clothing, heavy: district != 1);
             skin.sortingOrder = 3;
             var body = actor.AddComponent<Rigidbody2D>();
             body.gravityScale = 0;
@@ -33,6 +34,7 @@ namespace Game.AI
             actor.AddComponent<DamageReceiver>().Configure(district == 3 ? 300 : 310 + district * 45, 0, .09f);
             var boss = actor.AddComponent<CityHeavyBoss>();
             boss.district = district;
+            boss.arenaCenter = arenaCenter;
             boss.pool = actor.AddComponent<ProjectilePool>();
             boss.pool.Configure(template, 40);
             return boss;
@@ -40,6 +42,11 @@ namespace Game.AI
 
         protected override void Tick(float dt)
         {
+            if (district < 3)
+            {
+                TickDistrictBoss(dt);
+                return;
+            }
             remaining -= dt;
             if (remaining > 0)
             {
@@ -95,6 +102,7 @@ namespace Game.AI
         {
             if (pool != null) pool.ClearActive();
             foreach (var marker in telegraphs) if (marker != null) marker.enabled = false;
+            ClearDistrictEffects();
         }
     }
 }

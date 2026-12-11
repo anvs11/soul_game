@@ -1,0 +1,3 @@
+(s)|{"appid":"94f2185a-cf9b-4b22-b96e-985ab6436545","userid":"57fd6ba0535b5d045b4461a6d59efba8","sessionid":5389947513971098942,"platform":"WindowsPlayer","platformid":2,"sdk_ver":"u6000.3.28f1","runMode":"human-hub","sdk_rev":"8f082d2fe476","session_count":1,"debug_device":true,"localprojectid":"f30716e73325add48a33d04a322ae714","build_guid":"a58e81ec0b83447aac0758cd9d372d7f","deviceid":"af7b00d79629d9fe5ad6b4ef94d4c1877541ed3c","identity_token":"57fd6ba0535b5d045b4461a6d59efba8"}
+(g)|2
+(1){"type":"analytics.appInstall.v1","msg":{"unity_ver":"6000.3.28f1","app_ver":"1.0","ts":1795731263450,"t_since_start":6884288}}

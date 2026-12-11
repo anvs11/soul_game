@@ -31,7 +31,7 @@ namespace Game.StreetMap
         public void Configure(string runId, EncounterRoom description, RoomPlan plan, PlayerCombatFacade player, TargetRegistry registry, MonoBehaviour[] actors, DoorController[] gates, Stage4CombatAssets combatAssets = null)
         {
             if (State != null) throw new InvalidOperationException("A room belongs to one run only.");
-            if (string.IsNullOrWhiteSpace(runId) || description == null || plan == null || description.RoomId != plan.RoomId || player == null || registry == null || actors == null || gates == null || gates.Length == 0)
+            if (string.IsNullOrWhiteSpace(runId) || description == null || plan == null || description.RoomId != plan.RoomId || player == null || registry == null || actors == null || gates == null)
                 throw new ArgumentException("Room requires run/plan/player/registry/actors/doors.");
             var validation=EncounterPlanValidator.Validate(new EncounterMap("runtime_room",1,new[]{description}),new EncounterPlan(0,1,1,"runtime_room",1,new[]{plan}));
             if (!validation.IsSuccess) throw new ArgumentException(validation.Diagnostic);

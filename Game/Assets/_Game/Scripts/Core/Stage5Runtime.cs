@@ -26,6 +26,7 @@ namespace Game.Core
         private string ranchStartId;
         private int ranchStartSeed;
         private string purchaseId;
+        private string pendingOffer;
         private string selectionId;
         private string selectionWeapon;
         private bool separateProfile;
@@ -111,7 +112,11 @@ namespace Game.Core
 
         internal ProgressionResult Buy(string offerId)
         {
-            purchaseId ??= Guid.NewGuid().ToString("N");
+            if (purchaseId == null || pendingOffer != offerId)
+            {
+                purchaseId = Guid.NewGuid().ToString("N");
+                pendingOffer = offerId;
+            }
             var result = Session.BuyHomeUnlock(new ProgressionCommandKey(null, purchaseId), offerId);
             if (result.Status != ProgressionStatus.RetryableFailure) purchaseId = null;
             return result;
@@ -147,7 +152,8 @@ namespace Game.Core
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(TutorialMarker));
-                using var marker = File.Open(TutorialMarker, FileMode.OpenOrCreate);
+                // The Web player syncs modified files to IndexedDB when they close.
+                File.WriteAllText(TutorialMarker, "seen");
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

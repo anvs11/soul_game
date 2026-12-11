@@ -6,12 +6,16 @@ namespace Game.StreetMap
     internal sealed class CityRoomContours
     {
         private readonly List<RectInt> removed = new();
+        private readonly CityLayoutVariant layout;
+        internal Rect WorldBounds => layout?.Bounds ?? StreetMapLayout.CameraBounds;
 
-        internal CityRoomContours(int segment, int seed)
+        internal CityRoomContours(int segment, int seed, CityLayoutVariant layout = null)
         {
-            for (int i = 1; i < StreetMapLayout.Rooms.Count; i++)
+            this.layout = layout;
+            var rooms = layout?.Rooms ?? StreetMapLayout.Rooms;
+            for (int i = 1; i < rooms.Count; i++)
             {
-                var room = StreetMapLayout.Rooms[i].Bounds;
+                var room = rooms[i].Bounds;
                 int pattern = (int)((uint)seed % 4) + segment + i;
                 switch (pattern % 4)
                 {
@@ -41,7 +45,7 @@ namespace Game.StreetMap
         {
             foreach (var cut in removed)
                 if (cut.Contains(cell)) return false;
-            return StreetMapLayout.IsWalkable(cell);
+            return layout?.IsWalkable(cell) ?? StreetMapLayout.IsWalkable(cell);
         }
 
         internal bool Overlaps(Vector2 center, Vector2 size)
@@ -79,7 +83,36 @@ namespace Game.StreetMap
 
         internal void AddBoundaries(Transform parent)
         {
+            if (layout != null)
+            {
+                int left = (int)WorldBounds.xMin - 1, right = (int)WorldBounds.xMax + 1;
+                int bottom = (int)WorldBounds.yMin - 1, top = (int)WorldBounds.yMax + 1;
+                for (int y = bottom; y < top; y++)
+                {
+                    int x = left;
+                    while (x < right)
+                    {
+                        if (!BordersFloor(x, y)) { x++; continue; }
+                        int start = x++;
+                        while (x < right && BordersFloor(x, y)) x++;
+                        AddWall(new RectInt(start, y, x - start, 1));
+                    }
+                }
+                return;
+            }
             foreach (var cut in removed)
+                AddWall(cut);
+
+            bool BordersFloor(int x, int y)
+            {
+                if (IsWalkable(new Vector2Int(x, y))) return false;
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (IsWalkable(new Vector2Int(x + dx, y + dy))) return true;
+                return false;
+            }
+
+            void AddWall(RectInt cut)
             {
                 var boundary = new GameObject("City room boundary") { layer = LayerMask.NameToLayer("World") };
                 boundary.transform.SetParent(parent, false);

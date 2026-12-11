@@ -31,6 +31,7 @@ namespace Game.Core
         public bool IsInSewer { get; private set; }
         public int SewerReward { get; private set; }
         internal bool CityPistolUpgrade { get; set; }
+        internal int CityArmorBonus { get; private set; }
         internal bool CanEnterSewer => CurrentRequest.IsFullCity && IsFinalCitySegment &&
             CurrentRequest.VisualPreview is CityVisualPreview.None or CityVisualPreview.Sewer;
         public int CityMedkits { get; private set; }
@@ -106,7 +107,7 @@ namespace Game.Core
             else if (request.IsStage5City)
             {
                 if (Stage5 == null || request.FixedEncounter == null) throw new InvalidOperationException("City requires a profile and encounter plan.");
-                if (request.IsFullCity) cityRoute = new CityRegionRoute(request.FixedEncounter);
+                if (request.IsFullCity) cityRoute = new CityRegionRoute(request.FixedEncounter, false, request.UseCityLayoutVariants);
                 if (request.VisualPreview != CityVisualPreview.None) previewRuntime = Stage5Runtime.ForVisualPreview();
                 string previewStage = request.FirstCitySegment > 0 ? CityRegionRoute.IdAt(request.FirstCitySegment) : null;
                 var runtime = previewRuntime ?? Stage5;
@@ -132,6 +133,9 @@ namespace Game.Core
             CityAmmo.Clear();
             CityWeapon = CityFirearm.Pistol;
             CityPistolUpgrade = false;
+            CityArmorBonus = request.UseCityLayoutVariants && request.IsStage5City &&
+                Stage5.Session.Snapshot.Profile.UnlockedIds.Contains(CityProgressionSession.ArmorUpgradeId)
+                ? CityProgressionSession.ArmorUpgradeBonus : 0;
             ActiveArena = request.ArenaId;
             PlayerTransfer = null;
             pendingAdvance = null;
@@ -209,7 +213,7 @@ namespace Game.Core
                     ResolvePendingFinish();
                     return;
                 }
-                var route = new CityRegionRoute(CurrentRequest.FixedEncounter, true);
+                var route = new CityRegionRoute(CurrentRequest.FixedEncounter, true, CurrentRequest.UseCityLayoutVariants);
                 if (!SaveStage5Finish(RunOutcome.Victory)) return;
                 FullCityRoute = route;
                 IsInSewer = true;

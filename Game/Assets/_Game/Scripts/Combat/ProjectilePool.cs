@@ -10,13 +10,15 @@ namespace Game.Combat
         private readonly HashSet<Projectile> active = new HashSet<Projectile>();
         private ObjectPool<Projectile> pool;
         private Transform container;
+        private Sprite spriteOverride;
         public int ActiveCount => active.Count;
         public int TotalCount => pool?.CountAll ?? 0;
         internal Projectile Template => prefab;
-        public void Configure(Projectile template, int limit)
+        public void Configure(Projectile template, int limit, Sprite visual = null)
         {
             if (pool != null) throw new System.InvalidOperationException("Pool is already initialized.");
             prefab = template; maxActive = Mathf.Max(1, limit);
+            spriteOverride = visual;
         }
         public bool TrySpawn(in ProjectileSpawnRequest request)
         {
@@ -38,8 +40,15 @@ namespace Game.Combat
             var root = new GameObject("Projectile pool");
             UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, gameObject.scene);
             container = root.transform; // Not parented to moving/scaled player.
-            pool = new ObjectPool<Projectile>(() => Instantiate(prefab, container),
+            pool = new ObjectPool<Projectile>(CreateProjectile,
                 null, p => p.ResetState(), p => { if (p != null) Destroy(p.gameObject); }, true, 16, maxActive);
+        }
+        private Projectile CreateProjectile()
+        {
+            var projectile = Instantiate(prefab, container);
+            if (spriteOverride != null && projectile.TryGetComponent<SpriteRenderer>(out var renderer))
+                renderer.sprite = spriteOverride;
+            return projectile;
         }
         private void Release(Projectile projectile)
         {

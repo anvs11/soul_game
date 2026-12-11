@@ -29,18 +29,18 @@ namespace Game.StreetMap
             this.view = view;
             this.screen = screen;
             this.run = run;
-            var entry = StreetMapLayout.Entry;
+            var entry = screen.MapRooms[0].Center;
             CityFirearm districtWeapon = run.CitySegmentIndex >= 10 ? CityFirearm.Carbine :
                 run.CitySegmentIndex >= 5 ? CityFirearm.SubmachineGun : CityFirearm.Pistol;
             if (run.CitySegmentIndex is 5 or 10)
             {
                 Add(districtWeapon, entry + new Vector2(-3.4f, -1.3f), true);
-                AddPoliceCorpse(districtWeapon, StreetMapLayout.Rooms[1].Center + new Vector2(1.6f, -3f));
+                AddPoliceCorpse(districtWeapon, screen.MapRooms[1].Center + new Vector2(1.6f, -3f));
             }
             if (run.CurrentRequest.VisualPreview == CityVisualPreview.None) return;
             Add(run.CityWeapon, entry + new Vector2(3.5f, -1.2f), false);
             for (int i = 1; i <= 3; i++)
-                Add(districtWeapon, StreetMapLayout.Rooms[i].Center + new Vector2(1.1f, -4.6f), false);
+                Add(districtWeapon, screen.MapRooms[i].Center + new Vector2(1.1f, -4.6f), false);
         }
 
         private void AddPoliceCorpse(CityFirearm family, Vector2 location)

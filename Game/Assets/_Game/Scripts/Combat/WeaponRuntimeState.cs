@@ -16,6 +16,7 @@ namespace Game.Combat
         public bool IsMelee => !Selected;
         internal float ProgressionShotIntervalMultiplier { get; set; } = 1f;
         internal float ProgressionKnifeDamageMultiplier { get; set; } = 1f;
+        internal float KnifeRecoveryMultiplier { get; set; } = 1f;
         public int Magazine { get; private set; }
         public int ReserveAmmo { get; private set; }
         public const int PickupReserveLimit = 96;
@@ -58,7 +59,7 @@ namespace Game.Combat
             if (!Selected)
             {
                 if (attackHeld) knifeRecoveryDelay = KnifeRecoveryPause;
-                else Stamina = Math.Min(MaximumStamina, Stamina + KnifeRecoveryPerSecond * knifeRecoveryTime);
+                else Stamina = Math.Min(MaximumStamina, Stamina + KnifeRecoveryPerSecond * KnifeRecoveryMultiplier * knifeRecoveryTime);
                 return;
             }
             Stamina = Math.Min(MaximumStamina, Stamina + StaminaRecoveryPerSecond * deltaTime);

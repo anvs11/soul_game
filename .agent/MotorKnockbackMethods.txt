@@ -1,0 +1,27 @@
+        private float knockRemaining, knockSpeed;
+        private Vector2 knockDirection;
+        private readonly System.Collections.Generic.List<RaycastHit2D> knockHits = new System.Collections.Generic.List<RaycastHit2D>();
+        public bool IsKnockedBack => knockRemaining > 0;
+        public void BeginKnockback(Vector2 direction, float distance = 1f, float duration = .15f)
+        {
+            if (!isActiveAndEnabled || !controlsEnabled || direction.sqrMagnitude < .0001f) return;
+            if (float.IsNaN(distance) || float.IsInfinity(distance) || distance < 0 || float.IsNaN(duration) || float.IsInfinity(duration) || duration <= 0)
+                throw new ArgumentOutOfRangeException(nameof(distance));
+            knockDirection = direction.normalized; knockSpeed = distance/duration; knockRemaining=duration;
+        }
+        private void FixedUpdate()
+        {
+            if (controlsEnabled && knockRemaining > 0)
+            {
+                float step = knockSpeed * Mathf.Min(Time.fixedDeltaTime,knockRemaining);
+                var filter = new ContactFilter2D { useTriggers = false }; filter.SetLayerMask(~0);
+                body.Cast(knockDirection,filter,knockHits,step+.02f);
+                foreach (var hit in knockHits)
+                    if (hit.collider != null && hit.collider.GetComponentInParent<ActorIdentity>() == null)
+                        step = Mathf.Min(step,Mathf.Max(0,hit.distance-.02f));
+                body.linearVelocity = knockDirection * (step/Time.fixedDeltaTime);
+                knockRemaining = Mathf.Max(0,knockRemaining-Time.fixedDeltaTime);
+                return;
+            }
+            body.linearVelocity = controlsEnabled ? Vector2.ClampMagnitude(CurrentCommand.Move,1f)*speed : Vector2.zero;
+        }

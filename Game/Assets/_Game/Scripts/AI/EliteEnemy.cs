@@ -134,6 +134,9 @@ namespace Game.AI
 
         protected void Pursue(float distance, float dt) =>
             Travel(coverRoute?.Heading(HeroPosition) ?? ToHero.normalized, distance, dt);
+        protected void Approach(Vector2 target, float distance, float dt) =>
+            Travel(coverRoute?.Heading(target) ?? (target - Body.position).normalized, distance, dt);
+        protected void BindSummonedEnemy(EliteEnemy enemy) => enemy.Initialize(registry, hero);
         protected bool IsFree(Vector2 position, float radius)
         {
             var filter = new ContactFilter2D { useTriggers = false };
