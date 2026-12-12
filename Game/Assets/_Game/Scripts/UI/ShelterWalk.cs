@@ -217,8 +217,15 @@ namespace Game.UI
             return true;
         }
 
+        private int facing;
+        private float walkingUntil;
         internal void Walk(Vector2 delta)
         {
+            if(delta.sqrMagnitude>.000001f)
+            {
+                facing=CityFigure.Face(delta);
+                walkingUntil=Time.unscaledTime+.06f;
+            }
             int steps=Mathf.Max(1,Mathf.CeilToInt(delta.magnitude/.18f));
             var step=delta/steps;
             for(int i=0;i<steps;i++)
@@ -258,7 +265,8 @@ namespace Game.UI
             // The UI module has no navigation in combat. Use the same move/interact actions in menus.
             var system=EventSystem.current;
             if(system==null || lastAction==Time.frameCount) return;
-            bool moving=Mathf.Abs(cmd.Move.y)>.55f;
+            float axis=Mathf.Abs(cmd.Move.x)>Mathf.Abs(cmd.Move.y)?-cmd.Move.x:cmd.Move.y;
+            bool moving=Mathf.Abs(axis)>.55f;
             if(!moving) held=false;
             if(!cmd.InteractPressed && (!moving || held && Time.unscaledTime<repeatAt)) return;
             var buttons=panel.GetComponentsInChildren<Button>().Where(b=>b.IsInteractable()).ToArray();
@@ -268,7 +276,7 @@ namespace Game.UI
             if(moving)
             {
                 held=true;repeatAt=Time.unscaledTime+.26f;
-                index=(Mathf.Max(0,index)+(cmd.Move.y<0?1:-1)+buttons.Length)%buttons.Length;
+                index=(Mathf.Max(0,index)+(axis<0?1:-1)+buttons.Length)%buttons.Length;
             }
             var choice=buttons[Mathf.Max(0,index)];
             system.SetSelectedGameObject(choice.gameObject);
@@ -284,6 +292,9 @@ namespace Game.UI
             fire.texture=flames[(int)(t*7)%4];
 
             plant.color=t<wateredUntil ? new Color(.56f,1,.96f) : Color.white;
+            int step=t<walkingUntil ? ((int)(t*12)%4) switch {1=>1,3=>-1,_=>0} : 0;
+            player.texture=CityFigure.Draw(-1,facing,step).texture;
+            player.uvRect=facing<0?new Rect(1,0,-1,1):new Rect(0,0,1,1);
             player.rectTransform.sizeDelta=new Vector2(32,48+Mathf.Round(Mathf.Sin(t*3)));
             guest.rectTransform.anchoredPosition=new Vector2(16.6f,3.8f+.04f*Mathf.Sin(3*t))*Unit;
             bool resting=t<restUntil;

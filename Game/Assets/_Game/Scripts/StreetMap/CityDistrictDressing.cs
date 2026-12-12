@@ -206,8 +206,17 @@ namespace Game.StreetMap
                 CityProp.Put(view.transform,item,center+new Vector2(x,y),new Vector2(w,h));
             void Detail(string item,float x,float y,float w,float h) =>
                 CityFittings.Place(view.transform,item,center+new Vector2(x,y),w,h);
-            var light=district==1 ? new Color(.69f,.88f,1) : new Color(1,.79f,.44f);
-            view.Tile("Светильник",center+new Vector2(-3.9f,4.2f),new Vector2(2.4f,.12f),light,2);
+            int index=district*2+(dealer?1:0);
+            string title=index switch {0=>"МАСТЕРСКАЯ",1=>"КВАРТИРА",2=>"СЛУЖЕБНОЕ ПОМЕЩЕНИЕ",3=>"ХОЛОДИЛЬНИК",4=>"ТРЕНАЖЁРНЫЙ ЗАЛ",_=>"СТОЛОВАЯ"};
+            Color light=Game.UI.CityPixels.Tint(index switch {0=>0xffb657,1=>0xd6ae65,2=>0xbad8bd,3=>0x83deff,4=>0xf2faff,_=>0xffd18a});
+            var plaque=center+Vector2.up*4.25f;
+            float width=title.Length*.33f+.6f;
+            view.Tile("Рама вывески",plaque,new Vector2(width,.73f),light*.83f,1);
+            view.Tile("Эмаль",plaque,new Vector2(width-.12f,.62f),new Color(.08f,.13f,.16f),2);
+            Stage5PreviewController.WorldLabel(view.transform,plaque,title);
+            var halo=CityFittings.Place(view.transform,"LampPool",center+new Vector2(-4.5f,3.8f),2.7f,3,2);
+            halo.color=new Color(light.r,light.g,light.b,.25f);
+            view.Tile("Светильник",center+new Vector2(-4.5f,4.2f),new Vector2(1.45f,.12f),light,2);
             switch(district*2+(dealer?1:0))
             {
                 case 0:

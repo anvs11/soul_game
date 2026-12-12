@@ -115,8 +115,11 @@ namespace Game.UI
             bool ownsPistol = snapshot.UnlockedIds.Contains("pistol-city");
             bool pistolSelected = snapshot.SelectedWeaponId == "pistol-city";
             bool ownsArmor = HasArmor();
-            Label($"Кристаллы скверны · {snapshot.ConfirmedCrystals}", 133, 22);
-            Label(pistolSelected ? "Выбран городской пистолет · магазин 10, урон 12" : "Городской пистолет · магазин 8 → 10, урон 12", 84, 20);
+            int funds=snapshot.ConfirmedCrystals;
+            Stage5PreviewView.Icon(content.transform,CityIcons.Get("Anvil"),new Vector2(-177,195),48);
+            var balance=Stage5PreviewView.Label("Баланс",content.transform,new Vector2(273,195),new Vector2(230,44),20);
+            balance.text=$"Кристаллы · {funds}";
+            balance.color=CityPixels.Tint(0x9fe0dd);
             string pistol = ownsPistol
                 ? (pistolSelected ? "Выбрать обычный пистолет" : "Выбрать городской пистолет")
                 : "Открыть городской пистолет · 20";
@@ -125,16 +128,46 @@ namespace Game.UI
                 Apply(profile().SelectStarter(pistolSelected ? "pistol" : "pistol-city"), "Стартовое оружие сохранено");
             else pistolAction = () => Confirm("Городской пистолет", 20, "Открыть городской пистолет и выбрать его для вылазки?",
                 () => Apply(profile().Buy("unlock-city-pistol"), "Городской пистолет открыт и выбран"));
-            Stage5PreviewView.Button(pistol, content.transform, Vector2.up * 42, pistolAction);
+            Upgrade(-191,"Gun","Городской пистолет","магазин 8 → 10   ·   урон 12",pistol,pistolAction,
+                ownsPistol?0:20,pistolSelected);
             int maxArmor = 30 + CityProgressionSession.ArmorUpgradeBonus;
-            Label(ownsArmor ? $"Броня улучшена · максимум {maxArmor}" : $"Усилить броню · 30 → {maxArmor}", -14, 20);
-            var armor = Stage5PreviewView.Button(ownsArmor ? "Улучшение установлено" :
-                $"Усилить броню · {CityProgressionSession.ArmorUpgradePrice}", content.transform, Vector2.down * 55,
+            Upgrade(191,"Armor","Усиление брони",$"броня 30 → {maxArmor}",ownsArmor ? "Улучшение установлено" :
+                $"Усилить броню · {CityProgressionSession.ArmorUpgradePrice}",
                 () => Confirm("Усилить броню", CityProgressionSession.ArmorUpgradePrice,
                     $"Повысить максимум брони до {maxArmor}?",
-                    () => Apply(profile().Buy(CityProgressionSession.ArmorUpgradeId), "Броня усилена")));
-            armor.interactable = !ownsArmor;
-            Label(notice, -115, 18);
+                    () => Apply(profile().Buy(CityProgressionSession.ArmorUpgradeId), "Броня усилена")),
+                ownsArmor?0:CityProgressionSession.ArmorUpgradePrice,ownsArmor,ownsArmor);
+            Label(notice, -137, 18);
+
+            void Upgrade(int x,string id,string title,string stats,string caption,Action action,int price,bool equipped,bool installed=false)
+            {
+                var tile=Stage5PreviewView.Panel(title,content.transform);
+                tile.sizeDelta=new Vector2(364,254);
+                tile.anchoredPosition=new Vector2(x,18);
+                var edge=tile.GetComponent<Image>();
+                edge.color=CityPixels.Tint(equipped?0xffbd63:0x986040);
+                var shadow=tile.gameObject.AddComponent<Shadow>();
+                shadow.effectDistance=new Vector2(4,-5);
+                var metal=Stage5PreviewView.Panel("Сталь",tile);
+                metal.sizeDelta=tile.sizeDelta-Vector2.one*6;
+                metal.GetComponent<Image>().color=CityPixels.Tint(0x22343a);
+                Stage5PreviewView.Icon(tile,CityIcons.Get(id),Vector2.up*46,84);
+                void Row(string text,int y,int size,int tint)
+                {
+                    var label=Stage5PreviewView.Label(text,tile,Vector2.up*y,new Vector2(352,32),size);
+                    label.text=text;
+                    label.color=CityPixels.Tint(tint);
+                }
+                Row(title,101,22,0xffd69a);
+                Row(stats,-10,19,0xfff0d7);
+                Row(funds<price?$"Не хватает {price-funds}":equipped?"Установлено":price==0?"Открыто":$"{price} кристаллов",
+                    -43,18,funds<price?0xff947c:0x9ad5bf);
+                var button=Stage5PreviewView.Button(caption,tile,Vector2.down*88,action);
+                button.interactable=!installed&&funds>=price;
+                var colors=button.colors;
+                colors.selectedColor=new Color(1.7f,1.55f,1.15f);
+                button.colors=colors;
+            }
         }
 
         private void Confirm(string title, int price, string description, Action buy)

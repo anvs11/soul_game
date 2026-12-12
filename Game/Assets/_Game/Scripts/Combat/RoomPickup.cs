@@ -28,6 +28,7 @@ namespace Game.Combat
                 throw new InvalidOperationException("A pickup belongs to one run and room.");
             PickupId = runId + "/" + roomId + "/" + kind;
             Remaining = amount;
+            Game.UI.CityIcons.Mark(gameObject,kind.ToString());
         }
         public float TryCollect(IRunResourceSink receiver)
         {

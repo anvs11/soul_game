@@ -53,7 +53,21 @@ namespace Game.StreetMap
             foreach(var gate in screen.GetComponentsInChildren<DoorController>())
                 if(room.Bounds.Contains(Vector2Int.FloorToInt(Vector2.MoveTowards(gate.transform.position,center,.8f))))
                     gate.DressShutter();
-            if(district==1)
+            if(district==0)
+            {
+                var b=room.Bounds;
+                foreach(int edge in new[]{b.yMin-1,b.yMax})
+                for(int x=b.xMin+2;x<b.xMax-1;x++)
+                {
+                    var c=new Vector2Int(x,edge);
+                    var next=c+(edge<b.yMin?Vector2Int.up:Vector2Int.down);
+                    bool Open(Vector2Int v)=>screen.RoomContours?.IsWalkable(v) ?? StreetMapLayout.IsWalkable(v);
+                    if(Open(c)||!Open(next)||Open(c+Vector2Int.right)||Open(c+Vector2Int.left)) continue;
+                    CityFittings.Place(screen.transform,"Sacks",new Vector2(x+.5f,edge+.5f),1.25f,.94f);
+                    break;
+                }
+            }
+            if(district is 1 or 2 or 3)
             {
                 var b=room.Bounds;
                 for(int y=b.yMin-1;y<=b.yMax;y++)
@@ -62,7 +76,14 @@ namespace Game.StreetMap
                     var c=new Vector2Int(x,y);
                     bool Open(Vector2Int v)=>screen.RoomContours?.IsWalkable(v) ?? StreetMapLayout.IsWalkable(v);
                     if(Open(c) || !(Open(c+Vector2Int.up)||Open(c+Vector2Int.down)||Open(c+Vector2Int.right)||Open(c+Vector2Int.left))) continue;
-                    CityFittings.Place(screen.transform,(x+y+seed)%5==0?"Fridge":"Rack",new Vector2(x+.5f,y+.5f),1,1,1);
+                    int slot=(int)((uint)(x+y+seed)%8);
+                    string key=district switch {
+                        2=>slot==0?"Cabinet":slot==4?"Partition":"Glass",
+                        3=>slot==0?"Ladder":slot==4?"Fan":slot==2?"PipeRun":"Pipe",
+                        _=>(x+y+seed)%5==0?"Fridge":"Rack"};
+                    var wall=CityFittings.Place(screen.transform,key,new Vector2(x+.5f,y+.5f),1,1,1);
+                    if(district==3 && (x<b.xMin||x>=b.xMax) && key.StartsWith("Pipe"))
+                        wall.transform.rotation=Quaternion.Euler(0,0,90);
                 }
             }
             if(district==3)
@@ -112,10 +133,14 @@ namespace Game.StreetMap
                     !CityDistrictDressing.HasClearance(screen.CatalogRoom,offset,size)) continue;
                 var prop = Put(screen.transform,kind,pos,size,hero);
                 prop.name=kind.ToString();
+                if(district==0 && placed==1) prop.face.sprite=CityFittings.Art("Refuse");
+                if(district==1 && placed==1) prop.face.sprite=CityFittings.Art("Produce");
+                if(district==2)
+                    screen.GetComponent<Stage5PreviewController>()?.Tile("Ковёр отдела",pos,size+Vector2.one*.7f,new Color(.17f,.26f,.31f),-4);
                 if(district==0 && placed==1 && variant==2) prop.face.sprite=CityFittings.Art("Blocks");
                 if(partition)
                 {
-                    prop.face.sprite=CityFittings.Art("Partition");
+                    prop.face.sprite=CityFittings.Art("Glass");
                     prop.high=true;
                 }
                 prop.gameObject.layer=LayerMask.NameToLayer("World");

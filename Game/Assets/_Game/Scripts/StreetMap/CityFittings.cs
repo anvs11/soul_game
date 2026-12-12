@@ -15,6 +15,71 @@ namespace Game.StreetMap
             int[] packs={0xca5242,0xf5c354,0x6bb891,0x81b3d4,0xe68c47};
             switch(key)
             {
+                case "LampPool":
+                    p.Oval(18,18,17,17,0x242020);
+                    p.Glow(18,18,18,0xfffadc,1);
+                    break;
+                case "Glass":
+                    p.Frame(0,0,36,36,0x375867,dark,cold);
+                    for(int i=1;i<34;i+=17)
+                    {
+                        p.Frame(i,4,17,31,0x52828a,steel,cold);
+                        p.Line(i+2,20,11,11,cold,2);
+                        p.Line(i+2,15,12,12,0x8dbabb);
+                        p.Box(i+1,5,15,5,0x365364);
+                    }
+                    break;
+                case "Cabinet":
+                    p.Frame(1,1,34,34,0x4c505a,dark,steel);
+                    for(int row=0;row<3;row++)
+                    for(int x=4;x<31;x+=5)
+                    {
+                        p.Frame(x,3+row*10,5,10,packs[(x+row)%4]);
+                        p.Box(x+1,6+row*10,3,2,0xffedc4);
+                    }
+                    break;
+                case "Sacks":
+                    for(int i=0;i<2;i++)
+                    {
+                        int x=i==0?12:24,y=i==0?17:11;
+                        p.Oval(x,y,11,11,dark); p.Oval(x,y,9,10,0x354347);
+                        p.Frame(x-3,y+8,7,6,0x354347);
+                        p.Box(x-4,y+9,9,2,wood);
+                        p.Line(x-2,y+7,-5,-7,0x637370,2);
+                    }
+                    break;
+                case "Refuse":
+                    p.Frame(3,6,30,23,0x366254,dark,0x82aa81);
+                    p.Frame(1,26,34,6,0x315045,dark,0x83a687);
+                    for(int i=6;i<30;i+=6)p.Box(i,9,2,14,0x23413a);
+                    p.Frame(6,2,6,6,steel);p.Frame(25,2,6,6,steel);
+                    p.Frame(13,16,10,7,gold);
+                    break;
+                case "Pipe":
+                case "PipeRun":
+                    p.Frame(0,9,36,19,steel,dark,cold);
+                    p.Box(0,11,36,5,0x364451);
+                    p.Frame(4,6,6,25,0x826042,dark,gold);
+                    if(key=="Pipe") { p.Box(12,21,24,2,0x849da4); break; }
+                    p.Oval(22,18,11,11,dark); p.Oval(22,18,9,9,0xc05433);
+                    p.Oval(22,18,6,6,dark); p.Box(14,17,17,3,0xdd6842);p.Box(21,10,3,17,0xdd6842);
+                    p.Frame(20,16,5,5,steel);
+                    p.Box(19,1,2,7,0x78b5ae);p.Box(21,3,1,5,0x3c9398);
+                    p.Oval(19,1,6,1,0x559694);
+                    break;
+                case "Ladder":
+                    for(int i=3;i<34;i+=6)p.Frame(6,i,24,4,steel,dark,cold);
+                    p.Frame(4,0,5,36,0xbc804a);p.Frame(27,0,5,36,0xbc804a);
+                    break;
+                case "Produce":
+                    p.Frame(1,2,34,32,wood,dark,gold);
+                    for(int i=0;i<4;i++)for(int j=0;j<4;j++)
+                    {
+                        int x=6+i*8,y=6+j*7;
+                        p.Oval(x,y,4,4,dark);p.Oval(x,y,3,3,i<2?0x83ac45:0xe37b30);
+                        p.Box(x-1,y+1,2,1,0xffedab);
+                    }
+                    break;
                 case "Shutter":
                 case "Side":
                     for(int i=0;i<36;i+=6)

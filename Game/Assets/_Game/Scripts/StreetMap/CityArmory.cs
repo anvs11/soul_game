@@ -74,6 +74,7 @@ namespace Game.StreetMap
             var marker = view.Tile(weapon ? Name(family, cityPistol) : (rounds.HasValue ? "Патроны · " : "Ящик · ") + Ammo(family), position,
                 weapon ? new Vector2(.92f,.42f) : new Vector2(.55f,.42f),
                 weapon ? new Color(.88f,.67f,.33f) : new Color(.43f,.57f,.40f), 1);
+            if(!weapon) Game.UI.CityIcons.Mark(marker,"Ammo");
             if (rounds.HasValue)
                 view.Outline("Контур патронов", position, new Vector2(.55f,.42f)).transform.SetParent(marker.transform, true);
             stock.Add(new Stock { Family = family, Marker = marker, Weapon = weapon, CityPistol = cityPistol, Magazine = magazine,

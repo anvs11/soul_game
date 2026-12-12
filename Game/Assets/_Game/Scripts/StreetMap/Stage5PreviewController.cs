@@ -191,17 +191,16 @@ namespace Game.StreetMap
             var trader = Tile(stop.Name, npcPosition, new Vector2(winterCoat ? 1.13f : .85f, 1.15f),
                 winterCoat ? new Color(.53f,.40f,.25f) : dealer ? new Color(.42f,.35f,.58f) : new Color(.6f,.47f,.29f), 2);
             var portrait = trader.GetComponent<SpriteRenderer>();
-            portrait.sprite = Game.AI.CityActorArt.Figure("trader_"+district+"_"+dealer,portrait.color,winterCoat);
+            portrait.sprite = CityFigure.Draw(winterCoat?-4:dealer?-3:-2,0,0);
+            trader.transform.localScale=new Vector3(winterCoat?1.08f:.94f,.94f,1);
             portrait.color = Color.white;
             trader.AddComponent<TraderIdle>();
-            if (winterCoat)
-                Tile("Воротник шубы", npcPosition + Vector2.up * .25f, new Vector2(1.10f,.22f), new Color(.77f,.69f,.54f), 3);
             WorldLabel(transform, interior + Vector2.up * 3.2f, stop.Name);
             if (kind == PreviewNpc.Dealer)
             {
-                Tile("Свет лампы", interior + Vector2.up * 1.4f, new Vector2(5f, 4f),
-                    winterCoat ? new Color(.36f,.48f,.53f) : new Color(.29f,.24f,.17f), -2);
-                Tile("Стол", interior + Vector2.up * 1.25f, new Vector2(2.2f, .75f), new Color(.36f, .24f, .15f), 1);
+                var glow=CityFittings.Place(transform,"LampPool",interior+Vector2.up*1.6f,5,4,-2);
+                glow.color=winterCoat?new Color(.5f,.85f,1,.28f):new Color(1,.75f,.36f,.25f);
+                CityProp.Put(transform,CityProp.Kind.Table,interior+Vector2.up*1.25f,new Vector2(2.2f,.75f));
                 Tile("Стул", interior + new Vector2(-1.5f, 1.2f), Vector2.one * .6f, floor * 1.6f, 1);
                 Tile("Стул", interior + new Vector2(1.5f, 1.2f), Vector2.one * .6f, floor * 1.6f, 1);
                 Tile("Лампа", interior + Vector2.up * 3.65f, Vector2.one * .28f, new Color(.9f, .75f, .45f), 1);
@@ -277,6 +276,8 @@ namespace Game.StreetMap
             else if (!session.TryRegisterDeath(room.RoomId, spawn, type, out ammo, out coins, out crystals)) return;
             var corpse = Tile("Тело зомби", position, new Vector2(.96f, .43f), new Color(.28f, .17f, .20f), -1);
             corpse.transform.rotation = Quaternion.Euler(0, 0, -24f);
+            if(type==EnemyTypes.Melee)
+                CityFallen.Attach(corpse,run.IsInSewer?3:CityRegionRoute.DistrictAt(run.CitySegmentIndex));
             int armor = supplies.ArmorFromCorpse(spawn);
             if (ammo > 0 || armor > 0)
             {
@@ -294,6 +295,7 @@ namespace Game.StreetMap
             if (amount == 0) return;
             string label = kind == PreviewLoot.Coins ? "Монеты" : "Кристаллы";
             var item = Tile(label, position, new Vector2(.35f, .3f), color, 3);
+            Game.UI.CityIcons.Mark(item,kind==PreviewLoot.Coins?"Coins":"Crystal");
             loot.Add(new Loot { Room = room, Object = item, Kind = kind, Amount = amount, PickupId = pickupId });
         }
 
@@ -625,7 +627,8 @@ namespace Game.StreetMap
                 current == null ? ConfirmedCrystals : current.Profile.ConfirmedCrystals, supplies.Open ? "" : hint, effect,
                 CanInteract && offerOpen ? inside.Name + "\n" + (inside.Kind == PreviewNpc.Broker
                     ? $"Улучшить оружие за {inside.Price} монет?" : $"Купить пузырёк за {inside.Price} монет?") : null,
-                run.Stage5FinishBlocked ? run.Error : HasPendingCheckpoint ? notice + " · E: повторить" : notice);
+                run.Stage5FinishBlocked ? run.Error : HasPendingCheckpoint ? notice + " · E: повторить" : notice,
+                inside?.Kind==PreviewNpc.Dealer);
         }
 
         internal int CarriedMedkits => supplies.BackpackMedkits;

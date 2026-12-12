@@ -29,6 +29,7 @@ namespace Game.Combat
         internal bool TorchReadyMode => sewerTorchAvailable && State.Selected && State.Magazine == 0 && State.ReserveAmmo == 0;
         internal void EnableSewerTorch() => sewerTorchAvailable = true;
         public event Action Changed;
+        internal event Action Struck;
         internal static event Action<WeaponController,Vector2> Fired;
         public WeaponRuntimeState State => state ?? (state = new WeaponRuntimeState(definition));
         internal void EquipCityStarter() => EquipCityFirearm(CityFirearm.Pistol, true);
@@ -120,7 +121,8 @@ namespace Game.Combat
             }
             else if (permissions.CanAttack && command.AttackHeld && State.IsMelee)
             {
-                melee.TryAttack(State, transform.position, aim, identity.ActorId, identity.Faction, hitMask, ++attackId);
+                if(melee.TryAttack(State, transform.position, aim, identity.ActorId, identity.Faction, hitMask, ++attackId))
+                    Struck?.Invoke();
             }
             if (beforeStamina != State.Stamina || beforeMagazine != State.Magazine || beforeReserve != State.ReserveAmmo || beforeReload != State.IsReloading || beforeSelected != State.Selected)
                 Changed?.Invoke();

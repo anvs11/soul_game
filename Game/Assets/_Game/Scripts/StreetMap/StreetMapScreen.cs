@@ -163,6 +163,9 @@ namespace Game.StreetMap
                 CityProp.Sample(this,value.IsInSewer ? 3 : CityRegionRoute.DistrictAt(value.CitySegmentIndex),value.CurrentRequest.Seed);
             }
             if (EventSystem.current != null) EventSystem.current.sendNavigationEvents = false;
+            if(value.CurrentRequest.IsFullCity || value.CurrentRequest.UseCityLayoutVariants ||
+               value.CurrentRequest.VisualPreview != CityVisualPreview.None || value.CurrentRequest.PracticeBossDistrict.HasValue)
+                player.gameObject.AddComponent<CityCombatFigure>().Bind(-1);
             player.Died += OnPlayerDied;
             player.PauseRequested += TogglePause;
             player.InteractRequested += TryExit;
@@ -478,6 +481,11 @@ namespace Game.StreetMap
                 var sprite = actor.GetComponent<SpriteRenderer>();
                 sprite.sprite = CityActorArt.Figure("ordinary_" + district + enemyType, uniform);
                 sprite.color = Color.white;
+                if(enemyType==EnemyTypes.Melee)
+                {
+                    sprite.sprite=CityActorArt.Solid;
+                    actor.gameObject.AddComponent<CityCombatFigure>().Bind(district,player.transform);
+                }
             }
             return actor;
         }

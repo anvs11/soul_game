@@ -219,6 +219,7 @@ namespace Game.StreetMap
         {
             var size = new Vector2(.45f, .31f);
             var plate = map.Tile("Броня на земле", location, size, new Color(.35f, .52f, .65f), 2);
+            Game.UI.CityIcons.Mark(plate,"Armor");
             map.Outline("Контур брони на земле", location, size).transform.SetParent(plate.transform, true);
             caches.Add(new Cache { Approach = location, Id = id, Prompt = "E · Подобрать броню",
                 Armor = amount, Highlight = plate });

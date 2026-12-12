@@ -1202,7 +1202,9 @@ namespace Game.Tests
             run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
             yield return StartVisualPreview("Гипермаркет · 2-1");
             Assert.That(run.CitySegmentId, Is.EqualTo("2-1"));
-            Assert.That(GameObject.Find("Воротник шубы"), Is.Not.Null);
+            Assert.That(Object.FindObjectsByType<TraderIdle>(FindObjectsSortMode.None)
+                .Any(npc=>npc.name=="Диллер" && npc.GetComponent<SpriteRenderer>().sprite==CityFigure.Draw(-4,0,0)),Is.True);
+            Assert.AreEqual("ХОЛОДИЛЬНИК",GameObject.Find("ХОЛОДИЛЬНИК · подпись").GetComponent<TextMesh>().text);
             Assert.That(GameObject.Find("Подсобная · подпись"), Is.Null);
             Assert.That(GameObject.Find("Entry"), Is.Not.Null);
             Assert.That(GameObject.Find("Тело водителя погрузчика"), Is.Not.Null);
@@ -1553,6 +1555,55 @@ namespace Game.Tests
                 screen.Leave();
                 yield return Until(()=>run.Phase==RunPhase.Home);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator CityArt_FourDirectionsAndThreePickupsKeepPhysicalBounds()
+        {
+            var run=boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            yield return StartVisualPreview("Улица · 1-1 → 1-3",17);
+            var map=Object.FindFirstObjectByType<StreetMapScreen>();
+            yield return null;
+            Assert.IsTrue(map.Player.GetComponent<SpriteRenderer>().forceRenderingOff);
+            var body=map.Player.transform.Find("CITY Body");
+            Assert.IsNotNull(body);
+            Assert.IsNull(body.GetComponent<Collider2D>());
+            Assert.IsTrue(map.GetComponentsInChildren<SandboxEnemy>(true).Any(z=>z.GetComponent<CityCombatFigure>()!=null));
+            var board=new GameObject("CITY art review");
+            board.transform.SetParent(map.transform);
+            Vector2 origin=new Vector2(-110,-130);
+            int column=0;
+            foreach(var dir in new[]{Vector2.down,Vector2.left,Vector2.up,Vector2.right})
+            {
+                for(int zone=-1;zone<=0;zone++)
+                {
+                    var image=new GameObject("Pose").AddComponent<SpriteRenderer>();
+                    image.transform.SetParent(board.transform);
+                    image.transform.position=origin+new Vector2((column-1.5f)*1.6f,.2f-zone*1.7f);
+                    image.flipX=dir.x<0;
+                    image.sprite=CityFigure.Draw(zone,CityFigure.Face(dir),0);
+                    Assert.AreEqual(FilterMode.Point,image.sprite.texture.filterMode);
+                    Assert.AreNotSame(image.sprite,CityFigure.Draw(zone,CityFigure.Face(dir),1,1));
+                }
+                column++;
+            }
+            foreach(PickupKind kind in Enum.GetValues(typeof(PickupKind)))
+            {
+                var pickup=new GameObject(kind.ToString(),typeof(SpriteRenderer),typeof(BoxCollider2D)).AddComponent<RoomPickup>();
+                pickup.transform.SetParent(board.transform);
+                pickup.transform.position=origin+new Vector2(((int)kind-1)*1.65f,-1.55f);
+                var hitbox=pickup.GetComponent<BoxCollider2D>();
+                var initial=hitbox.bounds;
+                pickup.Configure(kind,5);
+                pickup.Initialize("art","board");
+                yield return null;
+                Assert.AreEqual(initial,hitbox.bounds);
+                Assert.AreEqual(kind.ToString(),pickup.transform.GetChild(0).GetComponent<SpriteRenderer>().sprite.name);
+            }
+            CaptureCity(origin,"figures",3);
+            map.Leave();
+            yield return Until(()=>run.Phase==RunPhase.Home);
         }
 
         [UnityTest]

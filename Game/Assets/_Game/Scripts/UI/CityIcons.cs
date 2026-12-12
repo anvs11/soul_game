@@ -1,0 +1,111 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Game.UI
+{
+    internal static class CityIcons
+    {
+        private static readonly Dictionary<string,Sprite> Cache=new();
+        internal static Sprite Get(string id)
+        {
+            if(Cache.TryGetValue(id,out var icon) && icon!=null) return icon;
+            var p=new CityPixels(24,24);
+            const int ink=0x141721,white=0xfff6d7,steel=0x748fa2,gold=0xf6b948;
+            switch(id)
+            {
+                case "Coins":
+                    for(int i=0;i<3;i++)
+                    {
+                        int x=i==0?11:i==1?6:16,y=i==0?10:4;
+                        for(int h=0;h<=(i==0?6:3);h+=3)
+                        {
+                            p.Oval(x,y+h,6,4,ink); p.Oval(x,y+h,5,3,0xb56121);
+                            p.Oval(x,y+h+1,5,2,gold);p.Box(x-3,y+h+1,3,1,white);
+                        }
+                    }
+                    break;
+                case "Crystal":
+                    for(int y=1;y<23;y++)
+                    {
+                        int r=Mathf.Min(10,Mathf.Min(y*2/3+1,24-y));
+                        p.Box(11-r,y,r*2+1,1,ink);
+                        p.Box(12-r,y,r*2-1,1,0x7040b1);
+                        p.Box(12-r,y,r,1,0xbf81f4);
+                        p.Box(11,y,r/2,1,0x965aed);
+                    }
+                    p.Line(5,14,5,6,white,2);
+                    break;
+                case "Health":
+                    p.Oval(11,9,9,9,ink); p.Oval(11,9,8,8,0xc0e0df);
+                    p.Frame(8,15,7,6,0xc0e0df);p.Frame(7,19,9,5,0xb96831,ink,gold);
+                    p.Oval(11,8,7,6,0x971c39);p.Oval(11,9,7,5,0xed4140);
+                    p.Box(10,5,3,9,white);p.Box(7,8,9,3,white);p.Line(5,12,2,2,white,2);
+                    break;
+                case "Armor":
+                    for(int i=0;i<21;i++)
+                    {
+                        int w=i<9?2+i:i<18?10:28-i;
+                        p.Box(11-w,i+1,w*2+1,1,ink);
+                        if(i==0||i==20)continue;
+                        p.Box(12-w,i+1,w*2-1,1,steel);
+                        if(i<3||i>17)continue;
+                        p.Box(14-w,i+1,w*2-5,1,0x2362a6);
+                        p.Box(14-w,i+1,w-2,1,0x25badd);
+                    }
+                    p.Line(6,13,4,4,white);p.Box(3,18,2,2,white);p.Box(18,18,2,2,white);
+                    break;
+                case "Ammo":
+                    for(int x=3;x<20;x+=6)
+                    {
+                        p.Frame(x,8,6,12,0xc4722c,ink,gold);
+                        p.Frame(x+1,18,4,5,0xff8840); p.Box(x+1,12,2,6,white);
+                    }
+                    p.Frame(1,2,22,12,0x253754,ink,steel);p.Box(3,4,18,5,0x34537a);
+                    p.Box(8,5,8,3,gold);p.Box(4,8,2,2,white);
+                    break;
+                case "Knife":
+                    p.Frame(0,9,11,5,0xa35e34);p.Frame(8,7,4,9,gold);
+                    for(int i=0;i<12;i++)
+                    {
+                        int h=i<7?6:13-i;
+                        p.Box(12+i,14-h,1,h+1,ink);p.Box(12+i,15-h,1,h-1,steel);
+                        p.Box(12+i,15-h,1,1,white);
+                    }
+                    break;
+                case "Gun":
+                    p.Frame(5,3,7,13,0x674433,ink,gold);p.Frame(10,8,7,6,0x29303c);
+                    p.Frame(3,11,21,8,0x41586b,ink,0xc6d8cf);p.Box(5,13,5,2,steel);
+                    p.Box(20,12,3,4,ink);p.Box(18,18,2,2,gold);
+                    break;
+                case "Anvil":
+                    p.Frame(5,2,15,5,steel);p.Frame(9,5,7,11,steel);
+                    for(int j=0;j<7;j++)p.Box(7-j,10+j,12+j,1,steel);
+                    p.Box(1,16,21,2,white);p.Box(10,9,6,2,0x35485d);
+                    break;
+                default: throw new System.ArgumentException(id);
+            }
+            return Cache[id]=p.Unit(id);
+        }
+
+        internal static void Mark(GameObject obj,string id)
+        {
+            if(obj.TryGetComponent<SpriteRenderer>(out var source))
+            {
+                source.forceRenderingOff=true;
+                var art=new GameObject("CITY "+id).AddComponent<SpriteRenderer>();
+                art.transform.SetParent(obj.transform,false);
+                art.sortingOrder=source.sortingOrder+1;
+                art.sortingLayerID=source.sortingLayerID;
+                art.sprite=Get(id);
+                art.gameObject.AddComponent<CityBob>();
+            }
+        }
+    }
+
+    internal sealed class CityBob:MonoBehaviour
+    {
+        private Vector3 origin;
+        private void Start() => origin=transform.localPosition;
+        private void Update() => transform.localPosition=origin+Vector3.up*(.035f*Mathf.Sin(Time.time*3));
+    }
+}
