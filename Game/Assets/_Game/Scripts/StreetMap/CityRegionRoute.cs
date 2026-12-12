@@ -31,7 +31,16 @@ namespace Game.StreetMap
             {
                 string segment = sewer ? SewerStage.IdAt(index) : IdAt(index);
                 string generationId = sewer ? template.MapId : index == 1 ? "fixed_street_1_2" : index == 3 ? "fixed_street_1_4" : template.MapId;
-                var generationMap = new EncounterMap(generationId, template.MapVersion, template.Rooms);
+                // Limit only release elite rooms. Legacy catalog exports keep their original budgets.
+                var sourceRooms = template.Rooms.ToArray();
+                if (useLayouts && !sewer && index % 5 == 2)
+                {
+                    var elite = sourceRooms[4];
+                    var budget = elite.Budget;
+                    sourceRooms[4] = new EncounterRoom(elite.RoomId, elite.CenterX, elite.CenterY, elite.Width, elite.Height,
+                        new RoomBudget(budget.MinEnemies, budget.MaxEnemies, budget.MaxCost, budget.MaxWaves, 6), elite.Points, true);
+                }
+                var generationMap = new EncounterMap(generationId, template.MapVersion, sourceRooms);
                 int seed = sewer ? unchecked(first.Seed + (index + 15) * 1249) :
                     index == 1 || index == 3 ? first.Seed : unchecked(first.Seed + index * 1249);
                 var generated = planner.Generate(new EncounterRequest(seed, first.GeneratorVersion, first.ContentVersion, generationMap));

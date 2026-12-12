@@ -36,6 +36,23 @@ namespace Game.Tests
             while(enemy.Phase!=phase){Assert.That(Time.realtimeSinceStartup,Is.LessThan(deadline));yield return new WaitForFixedUpdate();}
             if (phase == JumpingEnemy.AttackPhase.Recovery) { yield return new WaitForFixedUpdate(); yield return new WaitForFixedUpdate(); }
         }
+        [UnityTest] public IEnumerator LandingPreviewMatchesConfiguredEdgeAndCollider()
+        {
+            Setup();
+            var skin = foe.AddComponent<SpriteRenderer>();
+            skin.sprite = CityActorArt.Solid;
+            definition.LandingSide = 2;
+            yield return Until(JumpingEnemy.AttackPhase.Windup);
+            var marker = foe.transform.Find("Landing area").GetComponent<SpriteRenderer>();
+            Assert.That(marker.bounds.size.x, Is.EqualTo(2).Within(.01f));
+            var center = marker.transform.position;
+            hero.transform.position = center + Vector3.up * 1.3f;
+            Physics2D.SyncTransforms();
+            yield return Until(JumpingEnemy.AttackPhase.Recovery);
+            Assert.That(Vector2.Distance(center,foe.transform.position),Is.LessThan(.05f));
+            Assert.That(health.Health,Is.EqualTo(990));
+            Assert.That(marker.enabled,Is.False);
+        }
         [UnityTest] public IEnumerator OneDashHitsMultipleCollidersOnlyOnceAndRecovers()
         {
             Setup();int hits=0;health.DamageApplied+=_=>hits++;

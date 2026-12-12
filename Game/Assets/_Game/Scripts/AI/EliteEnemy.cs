@@ -6,6 +6,37 @@ using UnityEngine;
 
 namespace Game.AI
 {
+    // Each encounter owns its own counters, including rats that are still airborne.
+    internal sealed class RoomAttackBudget
+    {
+        private int rats;
+        private EliteEnemy active;
+        private float nextSpecial;
+
+        internal bool ReserveRat()
+        {
+            if (rats >= 4) return false;
+            rats++;
+            return true;
+        }
+
+        internal void ReleaseRat() => rats--;
+
+        internal bool TryBegin(EliteEnemy enemy)
+        {
+            if (active != null || Time.fixedTime < nextSpecial) return false;
+            active = enemy;
+            return true;
+        }
+
+        internal void EndSpecial(EliteEnemy enemy)
+        {
+            if (active != enemy) return;
+            active = null;
+            nextSpecial = Time.fixedTime + .65f;
+        }
+    }
+
     [RequireComponent(typeof(ActorIdentity), typeof(DamageReceiver), typeof(Rigidbody2D))]
     public abstract class EliteEnemy : MonoBehaviour, IEnemyTarget, IDamageAdjustment
     {
@@ -36,6 +67,8 @@ namespace Game.AI
         public event Action Died;
         internal static event Action<EliteEnemy> WarningStarted;
         protected void SignalWarning() => WarningStarted?.Invoke(this);
+        internal RoomAttackBudget RoomBudget { get; set; }
+        internal virtual bool SpecialInProgress => false;
         protected virtual float Threshold => 0;
 
         public void Initialize(TargetRegistry targets, PlayerCombatFacade player)
@@ -87,6 +120,7 @@ namespace Game.AI
         }
         private void StopEffects()
         {
+            RoomBudget?.EndSpecial(this);
             HeroStatuses?.ReleaseSource(ActorId);
             if (Body != null) Body.linearVelocity = Vector2.zero;
             ClearEffects();
@@ -96,12 +130,13 @@ namespace Game.AI
         {
             Body.linearVelocity = Vector2.zero;
             if (dead || hero == null || hero.IsDead) return;
-            if (!SpecialUsed && Threshold > 0 && Health.Health <= Threshold)
+            if (!SpecialUsed && Threshold > 0 && Health.Health <= Threshold && (RoomBudget == null || RoomBudget.TryBegin(this)))
             {
                 SpecialUsed = true;
                 BeginSpecial();
             }
             Tick(Time.fixedDeltaTime);
+            if (SpecialUsed && !SpecialInProgress) RoomBudget?.EndSpecial(this);
         }
         protected virtual void BeginSpecial() { }
         protected abstract void Tick(float dt);

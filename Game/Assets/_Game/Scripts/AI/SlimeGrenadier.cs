@@ -22,6 +22,16 @@ namespace Game.AI
         private Action closeSummonReservations;
         public override string EnemyTypeId => EnemyTypes.SlimeGrenadier;
         protected override float Threshold => 100f;
+        internal override bool SpecialInProgress
+        {
+            get
+            {
+                if (largePending) return true;
+                foreach (var grenade in grenades)
+                    if (grenade != null && grenade.Large && grenade.Phase is 1 or 2) return true;
+                return false;
+            }
+        }
         public int SummonAttempts { get; private set; }
         public int ActiveGrenades { get { int count = 0; foreach (var grenade in grenades) if (grenade != null && grenade.Phase != 0) count++; return count; } }
         public void ConfigureSummons(int count, Func<int, bool> spawnSlot, Action closeReservations)

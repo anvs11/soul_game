@@ -13,7 +13,10 @@ namespace Game.AI
         private Phase phase;
         private float timer = .6f, scratch, range, mistTime;
         private Vector2 bolt, heading;
-        private SpriteRenderer marker, mist;
+        private SpriteRenderer marker, mist, wrap;
+        private float wrapTime;
+        private Vector2 releasePosition;
+        internal override bool SpecialInProgress => phase is Phase.Slime or Phase.Combo || mistTime > 0;
         private Color normal;
         private int attack;
         public override string EnemyTypeId => EnemyTypes.TeleportNurse;
@@ -22,7 +25,12 @@ namespace Game.AI
         protected override void Awake()
         {
             base.Awake();
-            marker = CreateMarker("Pink projectile", Pink);
+            marker = CreateMarker("Bloodied bandages", Color.white);
+            marker.sprite = CityActorArt.Bandages;
+            marker.sortingOrder = Skin.sortingOrder + 1;
+            wrap = CreateMarker("Unravelling bandages", Color.white);
+            wrap.sprite = CityActorArt.Wrap;
+            wrap.sortingOrder = Skin.sortingOrder + 3;
             mist = CreateMarker("Pink mist", Pink, circular: true);
             normal = Skin.color;
         }
@@ -36,6 +44,17 @@ namespace Game.AI
         }
         protected override void Tick(float dt)
         {
+            if (wrapTime > 0)
+            {
+                wrapTime -= dt;
+                float age = BindDuration + .25f - wrapTime;
+                float fall = Mathf.Clamp01((age - BindDuration) / .25f);
+                wrap.transform.rotation = Quaternion.Euler(0,0,Mathf.Max(0, 1 - age / .18f) * 180);
+                if (age <= BindDuration) releasePosition = HeroPosition;
+                ShowMarker(wrap, releasePosition + Vector2.down * (.6f * fall),
+                    Vector2.one * (.45f + .6f * Mathf.Clamp01(age / .15f)), new Color(1,1,1,1 - fall));
+                if (wrapTime <= 0) wrap.enabled = false;
+            }
             if (mistTime > 0 && (mistTime -= dt) <= 0) mist.enabled = false;
             timer -= dt;
             switch (phase)
@@ -73,7 +92,7 @@ namespace Game.AI
                     phase = Phase.Aim;
                     SignalWarning();
                     timer = .25f;
-                    ShowMarker(marker, Body.position + heading * .7f, Vector2.one * .35f, Pink);
+                    ShowMarker(marker, Body.position + heading * .7f, Vector2.one * .52f, Color.white);
                     break;
             }
         }
@@ -103,10 +122,12 @@ namespace Game.AI
             bool direct = HitsHero(bolt, heading, step, .13f, out float distance);
             bolt += heading * (direct ? distance : step);
             range -= step;
-            ShowMarker(marker, bolt, new Vector2(.38f, .26f), Pink);
+            marker.transform.Rotate(0, 0, 1100f * dt);
+            ShowMarker(marker, bolt, Vector2.one * .5f, Color.white);
             if (!direct && range > .001f && step + .001f >= requested) return;
             marker.enabled = false;
-            if (direct) Apply("bind_" + ++attack, ActorStatusKind.Bind, BindDuration);
+            if (direct && HeroStatuses.TryApply(new ActorStatusEffect(ActorId, "bind_" + ++attack,
+                ActorStatusKind.Bind, BindDuration))) wrapTime = BindDuration + .25f;
             TeleportNear(direct ? HeroPosition : bolt, direct);
             if (HeroWithin(Body.position, 1.5f))
             {
@@ -155,6 +176,8 @@ namespace Game.AI
         {
             if (marker != null) marker.enabled = false;
             if (mist != null) mist.enabled = false;
+            if (wrap != null) wrap.enabled = false;
+            wrapTime = 0;
             if (!Targetable)
             {
                 // OnDisable/Death has already removed the entry from the registry.

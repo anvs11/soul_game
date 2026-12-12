@@ -8,15 +8,64 @@ namespace Game.AI
 {
     internal sealed class CityDistrictEnemy : EliteEnemy
     {
-        private enum State { Approach, Warn, Dash, SecondSwing, Attack, Recover }
+        private enum State { Approach, Warn, Dash, Sweep, SecondSwing, Attack, Recover }
         private readonly List<CityBossRat> rats = new();
+        private bool ratReserved;
         private State state;
         private string type;
         private float timer, travelLeft;
         private Vector2 aim, payloadPosition, payloadHeading;
         private int bounces, shots;
-        private SpriteRenderer cue, payload;
+        private SpriteRenderer cue, payload, sweep, prop, trail;
+        private float trailTime, swingTime;
+        internal float TurnSeconds { get; set; } = .35f;
+        internal float StapleSeconds { get; set; } = .20f;
+        internal bool InFlight => state == State.Attack;
+        internal Vector2 PayloadPosition => payloadPosition;
         private ProjectilePool shotsPool;
+        internal int Bounces => bounces;
+        internal int Shots => shots;
+
+        protected override void Awake()
+        {
+            base.Awake();
+            prop = CreateMarker("Held item", Color.white);
+            prop.sortingOrder = Skin.sortingOrder + 1;
+            prop.sprite = type switch
+            {
+                EnemyTypes.CartPusher => CityActorArt.Cart,
+                EnemyTypes.MarketButcher => CityActorArt.Cleaver,
+                EnemyTypes.Cleaner => CityActorArt.Mop,
+                EnemyTypes.Clerk => CityActorArt.Stapler,
+                EnemyTypes.ManholeThrower => CityActorArt.Cover,
+                _ => CityActorArt.Rat
+            };
+        }
+
+        private void AnimateItem(float dt)
+        {
+            if (trailTime > 0)
+            {
+                trailTime -= dt;
+                trail.enabled = trailTime > 0;
+                trail.color = new Color(1, .83f, .29f, Mathf.Clamp01(trailTime / .16f));
+            }
+            if (state == State.Attack && type != EnemyTypes.Clerk) { prop.enabled = false; return; }
+            Vector2 direction = state == State.Approach || state == State.Recover ? ToHero.normalized : aim;
+            float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+            bool melee = type is EnemyTypes.Cleaner or EnemyTypes.MarketButcher;
+            if (swingTime > 0)
+            {
+                swingTime -= dt;
+                angle += (type == EnemyTypes.Cleaner ? 180 : 360) * (1 - swingTime / .16f) - 90;
+            }
+            else if (melee && state == State.Sweep) angle -= 90;
+            float size = melee ? 1.12f : type == EnemyTypes.CartPusher ? .86f : .52f;
+            float reach = state == State.Warn ? .35f : swingTime > 0 ? 1f : .55f;
+            if (type == EnemyTypes.Clerk && state == State.Attack && timer > .12f) reach = .36f;
+            prop.transform.rotation = Quaternion.Euler(0, 0, angle);
+            ShowMarker(prop, Body.position + (Vector2)(prop.transform.right * reach), Vector2.one * size, Color.white);
+        }
 
         public override string EnemyTypeId => type;
 
@@ -56,13 +105,28 @@ namespace Game.AI
         protected override void Tick(float dt)
         {
             timer -= dt;
+            AnimateItem(dt);
             switch (state)
             {
                 case State.Approach: BeginWhenReady(dt); break;
                 case State.Warn: if (timer <= 0) StartAttack(); break;
                 case State.Dash: Dash(dt); break;
+                case State.Sweep:
+                    if (timer > 0) break;
+                    Swing(type == EnemyTypes.Cleaner, aim);
+                    if (type != EnemyTypes.Cleaner) { Recover(); break; }
+                    state = State.SecondSwing;
+                    timer = TurnSeconds;
+                    break;
                 case State.SecondSwing:
-                    if (timer <= 0) { Swing(true, ToHero.normalized); Recover(); }
+                    if (timer > .05f && ToHero.sqrMagnitude > .0001f)
+                    {
+                        float step = 180 * dt / .25f;
+                        float turn = Mathf.Clamp(Vector2.SignedAngle(aim, ToHero), -step, step);
+                        aim = Quaternion.Euler(0, 0, turn) * aim;
+                    }
+                    ShowSweep(true);
+                    if (timer <= 0) { Swing(true, aim); Recover(); }
                     break;
                 case State.Attack:
                     if (type == EnemyTypes.Clerk) ShootStaple();
@@ -78,12 +142,17 @@ namespace Game.AI
                 type == EnemyTypes.RatThrower ? 12f : 7f;
             if (ToHero.sqrMagnitude > range * range || CoverBlocksHero)
             {
-                if (type != EnemyTypes.RatThrower || ToHero.sqrMagnitude > range * range)
-                    Pursue(2.15f * dt, dt);
+                Pursue(2.15f * dt, dt);
                 return;
+            }
+            if (type == EnemyTypes.RatThrower)
+            {
+                if (rats.Count >= 2 || (RoomBudget != null && !RoomBudget.ReserveRat())) return;
+                ratReserved = true;
             }
             aim = ToHero.sqrMagnitude > .0001f ? ToHero.normalized : Vector2.down;
             cue ??= CreateMarker("Подготовка атаки", Color.yellow);
+            cue.sprite = CityActorArt.Solid;
             float length = WallDistance(Body.position, aim, Mathf.Min(range, ToHero.magnitude), .18f);
             cue.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg);
             ShowMarker(cue, Body.position + aim * length * .5f,
@@ -109,7 +178,9 @@ namespace Game.AI
                     state = State.Attack;
                     break;
                 default:
-                    payload ??= CreateMarker("Летящий предмет", Color.white, type != EnemyTypes.CartPusher);
+                    payload ??= CreateMarker("Летящий предмет", Color.white);
+                    payload.sprite = prop.sprite;
+                    payload.sortingOrder = Skin.sortingOrder + 1;
                     payloadPosition = Body.position;
                     payloadHeading = aim;
                     travelLeft = type == EnemyTypes.RatThrower ? Mathf.Min(ToHero.magnitude, 11) : 22;
@@ -121,32 +192,43 @@ namespace Game.AI
 
         private void Dash(float dt)
         {
-            float moved = Travel(aim, Mathf.Min(travelLeft, 8.5f * dt), dt);
-            travelLeft -= moved;
-            if (travelLeft > .02f && moved > .01f) return;
-            bool cleaner = type == EnemyTypes.Cleaner;
-            Swing(cleaner, aim);
-            if (!cleaner) { Recover(); return; }
-            state = State.SecondSwing;
-            timer = .20f;
+            if (travelLeft > .02f)
+            {
+                float moved = Travel(aim, Mathf.Min(travelLeft, 8.5f * dt), dt);
+                travelLeft -= moved;
+                if (moved > .001f) return;
+            }
+            state = State.Sweep;
+            timer = .28f;
+            ShowSweep(type == EnemyTypes.Cleaner);
+            SignalWarning();
+        }
+
+        private void ShowSweep(bool half)
+        {
+            sweep ??= CreateMarker("Strike area", Color.white);
+            sweep.sprite = CityActorArt.Sweep(half);
+            sweep.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg);
+            ShowMarker(sweep, Body.position, Vector2.one * 4, Color.white);
         }
 
         private void Swing(bool sector, Vector2 heading)
         {
-            SignalWarning();
+            swingTime = .16f;
+            sweep.enabled = false;
             if ((!sector || Vector2.Dot(ToHero, heading) >= 0) && HeroWithin(Body.position, 2))
                 HurtHero(sector ? 8 : 13);
         }
 
         private void ShootStaple()
         {
-            if (timer > 0) return;
-            Vector2 heading = ToHero.sqrMagnitude > .0001f ? ToHero.normalized : aim;
+            if (timer > .00001f) return;
+            Vector2 heading = aim;
             var request = new ProjectileSpawnRequest(Body.position, heading, 12, 1.5f, .24f,
                 World | (1 << HeroMotor.gameObject.layer), ActorId, CombatFaction.Enemy, new DamagePacket(ActorId, 5));
             shotsPool.TrySpawn(in request);
             if (++shots == 3) Recover();
-            else timer = .11f;
+            else timer += StapleSeconds;
         }
 
         private void MovePayload(float dt)
@@ -166,8 +248,10 @@ namespace Game.AI
             float moved = wall.collider == null ? distance : Mathf.Max(0, wall.distance - .025f);
             payloadPosition += payloadHeading * moved;
             travelLeft -= moved;
-            ShowMarker(payload, payloadPosition, cart ? new Vector2(1.05f,.75f) : Vector2.one * .55f,
-                cart ? new Color(.72f,.73f,.70f) : new Color(.55f,.64f,.52f));
+            if (cart || rat)
+                payload.flipX = payloadHeading.x < 0;
+            else payload.transform.Rotate(0, 0, dt * 540);
+            ShowMarker(payload, payloadPosition, Vector2.one * (cart ? 1.05f : .55f), Color.white);
             if (wall.collider != null)
             {
                 if (cart)
@@ -182,6 +266,12 @@ namespace Game.AI
                     bounces++;
                     if (bounces == 3) travelLeft = 6;
                     payloadHeading = Vector2.Reflect(payloadHeading, wall.normal).normalized;
+                    trail ??= CreateMarker("Ricochet", Color.yellow);
+                    trail.sprite = CityActorArt.Solid;
+                    trailTime = .16f;
+                    trail.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(payloadHeading.y, payloadHeading.x) * Mathf.Rad2Deg);
+                    float length = WallDistance(payloadPosition, payloadHeading, 1.3f);
+                    ShowMarker(trail, payloadPosition + payloadHeading * length * .5f, new Vector2(length,.09f), Color.yellow);
                 }
             }
             else if (travelLeft <= .01f)
@@ -202,15 +292,19 @@ namespace Game.AI
 
         private void LandRat()
         {
-            rats.RemoveAll(rat => rat == null || rat.IsDead);
-            if (rats.Count < 2)
+            if (ratReserved)
             {
                 var rat = CityBossRat.Create(transform.parent, payloadPosition, HeroPosition);
                 BindSummonedEnemy(rat);
                 rat.Aggressive = true;
                 rat.CanPoison = true;
-                rat.gameObject.SetActive(true);
+                ratReserved = false;
                 rats.Add(rat);
+                rat.Died += () =>
+                {
+                    if (rats.Remove(rat)) RoomBudget?.ReleaseRat();
+                };
+                rat.gameObject.SetActive(true);
             }
             Recover();
         }
@@ -231,11 +325,20 @@ namespace Game.AI
 
         protected override void ClearEffects()
         {
+            state = State.Approach;
             if (cue != null) cue.enabled = false;
+            if (trail != null) trail.enabled = false;
+            if (prop != null) prop.enabled = false;
+            if (sweep != null) sweep.enabled = false;
             if (payload != null) payload.enabled = false;
             if (shotsPool != null) shotsPool.ClearActive();
+            if (ratReserved) RoomBudget?.ReleaseRat();
+            ratReserved = false;
             foreach (var rat in rats)
+            {
+                RoomBudget?.ReleaseRat();
                 if (rat != null) { rat.gameObject.SetActive(false); Destroy(rat.gameObject); }
+            }
             rats.Clear();
         }
     }

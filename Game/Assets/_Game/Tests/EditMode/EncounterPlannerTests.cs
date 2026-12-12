@@ -2,11 +2,82 @@ using System;
 using System.Linq;
 using System.Globalization;
 using Game.Encounters;
+using Game.StreetMap;
 using NUnit.Framework;
 namespace Game.Tests
 {
     public sealed class EncounterPlannerTests
     {
+        [Test]
+        public void CityReleaseRoutes_ThousandSeedsRepeatAndRespectDistrictBudgets()
+        {
+            int mixed = 0, pairs = 0;
+            var slots = new int[4];
+            var catalog = StreetMapCatalog.Create();
+            for (int seed = 0; seed < 1000; seed++)
+            {
+                var first = Generate(seed, catalog);
+                foreach (bool sewer in new[] { false, true })
+                {
+                    var route = new CityRegionRoute(first, sewer, true);
+                    var replay = new CityRegionRoute(first, sewer, true);
+                    for (int index = 0; index < (sewer ? 5 : 15); index++)
+                    {
+                        var plan = route.PlanAt(index);
+                        if (Snapshot(plan) != Snapshot(replay.PlanAt(index))) Assert.Fail($"Replay {seed}/{index}");
+                        var map = route.MapAt(index);
+                        int district = sewer ? 3 : index / 5;
+                        int extra = 0;
+                        for (int slot = 1; slot <= 4; slot++)
+                        {
+                            var room = map.Rooms[slot];
+                            var spawns = plan.Rooms.Single(r => r.RoomId == room.RoomId).Waves.SelectMany(w => w.Spawns).ToArray();
+                            var ids = spawns.Select(s => s.EnemyTypeId).ToArray();
+                            if (slot == 4 && index % 5 == 4)
+                            {
+                                Assert.That(ids, Is.EqualTo(new[] { EnemyTypes.HeavyBoss }));
+                                continue;
+                            }
+                            var grenadiers = spawns.Where(s => s.EnemyTypeId == EnemyTypes.SlimeGrenadier).ToArray();
+                            if (grenadiers.Length == 2) pairs++;
+                            foreach (var g in grenadiers) Assert.That(g.ReservedSummons, Is.EqualTo(grenadiers.Length == 2 ? 3 : 4));
+                            int eliteCount = ids.Count(id => EnemyTypes.IsElite(id));
+                            if (!sewer && slot == 4 && index % 5 == 2)
+                            {
+                                Assert.That(eliteCount, Is.EqualTo(3));
+                                Assert.That(ids.Distinct().Count(), Is.EqualTo(2));
+                                continue;
+                            }
+                            if (eliteCount > 0) slots[slot - 1]++;
+                            extra += eliteCount;
+                            int ordinary = ids.Length - eliteCount;
+                            if (sewer && slot == 4)
+                                Assert.That(ids, Is.EquivalentTo(new[] { EnemyTypes.Melee, EnemyTypes.RatThrower, EnemyTypes.ManholeThrower }));
+                            else if (ordinary < 6 || ordinary > 8) Assert.Fail($"Count {seed}/{index}/{slot}");
+                            foreach (string id in ids)
+                            {
+                                if (EnemyTypes.IsElite(id) || id == EnemyTypes.Melee || id == EnemyTypes.Shooter) continue;
+                                bool allowed = district switch
+                                {
+                                    0 => id == EnemyTypes.Jumper,
+                                    1 => id == EnemyTypes.MarketButcher || id == EnemyTypes.CartPusher,
+                                    2 => id == EnemyTypes.Cleaner || id == EnemyTypes.Clerk,
+                                    _ => id == EnemyTypes.ManholeThrower || id == EnemyTypes.RatThrower
+                                };
+                                if (!allowed) Assert.Fail($"District {district}: {id}");
+                            }
+                        }
+                        if (extra > (!sewer && index % 5 is 0 or 1 or 3 ? 1 : 0)) Assert.Fail($"Extra elite {seed}/{index}");
+                        mixed += extra;
+                    }
+                }
+            }
+            TestContext.WriteLine($"Mixed {mixed}/9000, slots {string.Join(",", slots)}, grenadier pairs {pairs}");
+            Assert.That(mixed, Is.InRange(4200, 4800));
+            Assert.That(slots.Min(), Is.Positive);
+            Assert.That(pairs, Is.Positive);
+        }
+
         internal static string Snapshot(EncounterPlan plan) => plan.Seed+"|"+plan.GeneratorVersion+"|"+plan.ContentVersion+"|"+plan.MapId+"|"+plan.MapVersion+"|"+
             string.Join(";",plan.Rooms.Select(r=>r.RoomId+":"+string.Join("/",r.Waves.Select(w=>w.WaveId+"@"+w.DelaySeconds.ToString("R",CultureInfo.InvariantCulture)+":"+string.Join(",",w.Spawns.Select(s=>s.SpawnId+"="+s.EnemyTypeId+"@"+s.PointId+"+"+s.ReservedSummons))))));
         internal static EncounterMap Map(string stage="fixed_street_1_1")

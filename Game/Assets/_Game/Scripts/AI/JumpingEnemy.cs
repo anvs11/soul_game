@@ -20,7 +20,7 @@ namespace Game.AI
         private Transform player;
         private float timer;
         private bool consumed,deathSent,started,landingPending;
-        private SpriteRenderer skin,signal;
+        private SpriteRenderer skin,signal,landing;
         private readonly List<RaycastHit2D> hits=new List<RaycastHit2D>();
         private readonly List<(Collider2D a,Collider2D b)> pairs=new List<(Collider2D,Collider2D)>();
         public enum AttackPhase { Idle,Chase,Windup,Dash,Recovery,Dead }
@@ -80,11 +80,21 @@ namespace Game.AI
             if(show && signal==null && skin!=null && skin.sprite!=null)
             {
                 signal=new GameObject("Jump direction").AddComponent<SpriteRenderer>();signal.transform.SetParent(transform,false);
-                signal.sprite=skin.sprite;signal.sortingOrder=skin.sortingOrder+1;signal.color=Color.yellow;
+                signal.sprite=CityActorArt.Solid;signal.sortingOrder=skin.sortingOrder+1;signal.color=Color.yellow;
+                landing=new GameObject("Landing area").AddComponent<SpriteRenderer>();
+                landing.transform.SetParent(transform,false);
+                landing.sprite=CityActorArt.Square;
+                landing.sortingOrder=skin.sortingOrder-1;
             }
             if(signal==null)return;signal.enabled=show;
-            if(show){signal.transform.localScale=new Vector3(definition.TriggerRange,.1f,1);
-                signal.transform.position=(Vector2)transform.position+DashDirection*definition.TriggerRange*.5f;
+            landing.enabled=show;
+            if(show){
+                float length=FreeDistance(definition.DashSpeed*definition.DashDuration,out _);
+                var scale=transform.lossyScale;
+                landing.transform.localScale=new Vector3(definition.LandingSide/scale.x,definition.LandingSide/scale.y,1);
+                landing.transform.position=body.position+DashDirection*length;
+                signal.transform.localScale=new Vector3(length/scale.x,.1f/scale.y,1);
+                signal.transform.position=body.position+DashDirection*length*.5f;
                 signal.transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(DashDirection.y,DashDirection.x)*Mathf.Rad2Deg);}
         }
         private void FixedUpdate()
@@ -123,15 +133,19 @@ namespace Game.AI
             else if(timer<=0)Phase=AttackPhase.Idle;
             if(skin!=null)skin.color=Phase==AttackPhase.Windup?Color.yellow:Phase==AttackPhase.Recovery?Color.gray:new Color(.8f,.2f,.9f);
         }
-        private void DashStep()
+        private float FreeDistance(float distance,out bool blocked)
         {
-            float distance=definition.DashSpeed*Mathf.Min(timer,Time.fixedDeltaTime);
             var filter=new ContactFilter2D{useTriggers=false};filter.SetLayerMask(worldMask);
             body.Cast(DashDirection,filter,hits,distance+.02f);
-            bool blocked=false;
+            blocked=false;
             foreach(var hit in hits)
                 if(hit.collider!=null && hit.collider.GetComponentInParent<ActorIdentity>()==null)
                 {distance=Mathf.Min(distance,Mathf.Max(0,hit.distance-.02f));blocked=true;}
+            return distance;
+        }
+        private void DashStep()
+        {
+            float distance=FreeDistance(definition.DashSpeed*Mathf.Min(timer,Time.fixedDeltaTime),out bool blocked);
             body.linearVelocity=DashDirection*(distance/Time.fixedDeltaTime);
             timer-=Time.fixedDeltaTime;
             if(timer<=0||blocked){Phase=AttackPhase.Recovery;timer=definition.Recovery;landingPending=true;}
@@ -141,7 +155,7 @@ namespace Game.AI
             if(consumed || targetHealth==null || targetHealth.IsDead)return;
             var filter=new ContactFilter2D{useTriggers=false};filter.SetLayerMask(damageMask);
             var overlaps=new List<Collider2D>();
-            Physics2D.OverlapBox(body.position,new Vector2(3,3),0,filter,overlaps);
+            Physics2D.OverlapBox(body.position,Vector2.one*definition.LandingSide,0,filter,overlaps);
             foreach(var collider in overlaps)
             {
                 if(collider.GetComponentInParent<DamageReceiver>()!=targetHealth)continue;

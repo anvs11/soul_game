@@ -55,6 +55,7 @@ namespace Game.StreetMap
             if (index != actors.Length) throw new ArgumentException("Actor count does not match plan.");
             room = description; hero = player; doors = (DoorController[])gates.Clone(); RunId = runId;
             heroColliders = hero.GetComponentsInChildren<Collider2D>();
+            var attackBudget = new RoomAttackBudget();
             foreach (var actor in actors)
             {
                 actor.gameObject.SetActive(false);
@@ -63,7 +64,10 @@ namespace Game.StreetMap
                     case SandboxEnemy melee: melee.Initialize(registry, hero.transform); break;
                     case JumpingEnemy jumper: jumper.Initialize(registry, hero.transform); break;
                     case ShootingEnemy shooter: shooter.Initialize(registry, hero.transform); break;
-                    case EliteEnemy elite: elite.Initialize(registry, hero); break;
+                    case EliteEnemy elite:
+                        elite.RoomBudget = attackBudget;
+                        elite.Initialize(registry, hero);
+                        break;
                 }
             }
             State = new RoomEncounterState(plan);

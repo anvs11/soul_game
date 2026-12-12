@@ -1638,6 +1638,8 @@ namespace Game.Tests
             nurse.gameObject.SetActive(true);
             yield return Until(() => statuses.Contains(nurse.ActorId, "bind_1"));
             float hitTime = Time.time;
+            yield return new WaitForFixedUpdate();
+            Assert.That(nurse.transform.Find("Unravelling bandages").GetComponent<SpriteRenderer>().enabled, Is.True);
             Assert.That(statuses.Contains(nurse.ActorId, "syringe_poison_1"), Is.True);
             var motor = hero.GetComponent<ActorMotor2D>();
             Assert.That(motor.Permissions.CanMove, Is.False);
@@ -1752,6 +1754,321 @@ namespace Game.Tests
             Apply(grenadier.GetComponent<DamageReceiver>(), 999);
             Assert.That(grenadier.ActiveGrenades, Is.Zero);
             Assert.That(grenadier.SpecialUsed, Is.False, "Direct death must not start a special.");
+        }
+
+        private static CityDistrictEnemy District(string type, Vector2 position, RoomAttackBudget budget = null)
+        {
+            var player = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            var actor = CityDistrictEnemy.Create(type, null, player.GetComponent<ProjectilePool>().Template);
+            actor.transform.position = position;
+            actor.Initialize(Object.FindFirstObjectByType<TargetRegistry>(), player);
+            actor.RoomBudget = budget ?? new RoomAttackBudget();
+            actor.EnableCoverNavigation();
+            actor.gameObject.SetActive(true);
+            Physics2D.SyncTransforms();
+            return actor;
+        }
+
+        private static void MovePlayer(PlayerCombatFacade hero, Vector2 point)
+        {
+            hero.GetComponent<Rigidbody2D>().position = point;
+            hero.transform.position = point;
+            Physics2D.SyncTransforms();
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictCart_HitOrWallExplosionNeverBoth()
+        {
+            yield return StartMap();
+            var player = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            var cart = District(EnemyTypes.CartPusher, Vector2.right * 4);
+            CreateTestWall(Vector2.left * 1.5f);
+            yield return new WaitForSeconds(1);
+            Assert.That(player.ReadSnapshot().Armor, Is.EqualTo(19));
+            Kill(cart);
+            MovePlayer(player, Vector2.zero);
+            District(EnemyTypes.CartPusher, Vector2.right * 4);
+            yield return new WaitForSeconds(.3f);
+            MovePlayer(player, Vector2.up * 2.5f);
+            yield return new WaitForSeconds(.85f);
+            Assert.That(player.ReadSnapshot().Armor, Is.EqualTo(19));
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictCart_DodgedCartExplodesNearWall()
+        {
+            yield return StartMap();
+            var player = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            CreateTestWall(Vector2.left * 1.5f);
+            District(EnemyTypes.CartPusher, Vector2.right * 4);
+            yield return new WaitForSeconds(.25f);
+            MovePlayer(player, Vector2.up * 1.2f);
+            yield return new WaitForSeconds(.9f);
+            Assert.That(player.ReadSnapshot().Armor, Is.EqualTo(17));
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictButcher_WarnsBeforeCircleThenHitsBehind()
+        {
+            yield return StartMap();
+            var player = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            var actor = District(EnemyTypes.MarketButcher, Vector2.right * 3);
+            yield return Until(() => actor.transform.Find("Strike area") != null);
+            Assert.That(player.ReadSnapshot().Armor, Is.EqualTo(30));
+            MovePlayer(player, (Vector2)actor.transform.position + Vector2.right * 1.4f);
+            yield return new WaitForSeconds(.4f);
+            Assert.That(player.ReadSnapshot().Armor, Is.EqualTo(17));
+            Kill(actor);
+            MovePlayer(player, Vector2.zero);
+            var second = District(EnemyTypes.MarketButcher, Vector2.right * 3);
+            yield return Until(() => second.transform.Find("Strike area") != null);
+            MovePlayer(player, Vector2.up * 3);
+            yield return new WaitForSeconds(.4f);
+            Assert.That(player.ReadSnapshot().Armor, Is.EqualTo(17));
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictCleaner_TurnsBetweenDistinctHalfCircles()
+        {
+            yield return StartMap();
+            var player = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            var actor = District(EnemyTypes.Cleaner, Vector2.right * 3);
+            yield return Until(() => actor.transform.Find("Strike area") != null);
+            MovePlayer(player, (Vector2)actor.transform.position + Vector2.right * 1.4f);
+            yield return new WaitForSeconds(.47f);
+            Assert.That(player.ReadSnapshot().Armor, Is.EqualTo(30));
+            yield return new WaitForSeconds(.3f);
+            Assert.That(player.ReadSnapshot().Armor, Is.EqualTo(22));
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictClerk_OneAimForAllThreeShots()
+        {
+            yield return StartMap();
+            var player = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            var actor = District(EnemyTypes.Clerk, Vector2.right * 4);
+            yield return Until(() => actor.Shots == 1);
+            float start = Time.fixedTime;
+            MovePlayer(player, Vector2.up * 2);
+            yield return Until(() => actor.Shots == 3);
+            Assert.That(Time.fixedTime-start, Is.InRange(.34f,.49f));
+            yield return new WaitForSeconds(.55f);
+            Assert.That(player.ReadSnapshot().Armor, Is.EqualTo(30));
+            yield return Until(() => player.ReadSnapshot().Armor < 30);
+            Assert.That(player.ReadSnapshot().Armor, Is.EqualTo(25));
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictCover_DirectAndReflectedHit()
+        {
+            yield return StartMap();
+            var hero = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            var statuses = hero.GetComponent<ActorStatusController>();
+            var actor = District(EnemyTypes.ManholeThrower, Vector2.right * 4);
+            yield return Until(() => statuses.StunRemaining > 0);
+            Assert.That(statuses.StunRemaining, Is.InRange(.43f, .51f));
+            Assert.That(hero.ReadSnapshot().Armor, Is.EqualTo(19));
+            Kill(actor);
+            yield return new WaitForSeconds(.65f);
+            CreateTestWall(Vector2.left * 3);
+            actor = District(EnemyTypes.ManholeThrower, Vector2.right * 4);
+            yield return new WaitForSeconds(.25f);
+            MovePlayer(hero, Vector2.up * 2);
+            yield return Until(() => actor.Bounces == 1);
+            MovePlayer(hero, Vector2.zero);
+            yield return Until(() => statuses.StunRemaining > 0);
+            Assert.That(statuses.StunRemaining, Is.InRange(.23f,.31f));
+            Assert.That(hero.ReadSnapshot().Armor, Is.EqualTo(11));
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictRats_ThreeOwnersShareSlotsAndReleaseOnDeath()
+        {
+            yield return StartMap();
+            var budget = new RoomAttackBudget();
+            var a = District(EnemyTypes.RatThrower, Vector2.right * 4, budget);
+            var b = District(EnemyTypes.RatThrower, Vector2.left * 4, budget);
+            var c = District(EnemyTypes.RatThrower, Vector2.up * 4, budget);
+            CityBossRat[] Rats() => Object.FindObjectsByType<CityBossRat>(FindObjectsSortMode.None)
+                .Where(r => !r.IsDead).ToArray();
+            yield return new WaitForSeconds(.55f);
+            Assert.That(budget.ReserveRat(), Is.True);
+            Assert.That(budget.ReserveRat(), Is.False);
+            budget.ReleaseRat();
+            yield return Until(() => Rats().Length == 4);
+            yield return new WaitForSeconds(.35f);
+            Assert.That(Rats().Length, Is.EqualTo(4));
+            Kill(Rats()[0]);
+            yield return Until(() => Rats().Length == 4);
+            Kill(a);
+            Assert.That(Rats().Length, Is.InRange(2,3));
+            Kill(b);
+            Kill(c);
+            Assert.That(Rats().Length, Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictRatThrower_SeeksOpeningInsteadOfWaitingBehindCover()
+        {
+            yield return StartMap();
+            CreateTestWall(Vector2.right * 2);
+            var actor = District(EnemyTypes.RatThrower, Vector2.right * 4);
+            yield return new WaitForSeconds(.8f);
+            Assert.That(Mathf.Abs(actor.transform.position.y), Is.GreaterThan(.3f));
+            Assert.That(Object.FindObjectsByType<CityBossRat>(FindObjectsSortMode.None), Is.Empty);
+            yield return Until(() => Object.FindFirstObjectByType<CityBossRat>() != null);
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictSpecials_SeparateThresholdsAndPauseWithRoom()
+        {
+            yield return StartMap();
+            var hero = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            var assets = Resources.Load<Stage4CombatAssets>(Stage4CombatAssets.ResourceName);
+            var budget = new RoomAttackBudget();
+            var team = new EliteEnemy[2];
+            for (int i=0;i<2;i++)
+            {
+                var elite = assets.CreateElite(EnemyTypes.SlimeGrenadier, null);
+                elite.transform.position = Vector2.right * (i == 0 ? 4 : -4);
+                elite.Initialize(Object.FindFirstObjectByType<TargetRegistry>(),hero);
+                elite.RoomBudget = budget;
+                elite.gameObject.SetActive(true);
+                Apply(elite.GetComponent<DamageReceiver>(), 100);
+                team[i] = elite;
+            }
+            yield return new WaitForSeconds(.25f);
+            Assert.That(team.Count(e => e.SpecialUsed), Is.EqualTo(1));
+            Time.timeScale = 0;
+            yield return new WaitForSecondsRealtime(.1f);
+            Assert.That(team.Count(e => e.SpecialUsed), Is.EqualTo(1));
+            Time.timeScale = 1;
+            yield return Until(() => team.All(e => e.SpecialUsed));
+            Assert.That(team.Any(e => !e.SpecialInProgress), Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictCover_ThreeBouncesThenSixCells()
+        {
+            yield return StartMap();
+            var hero = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            CreateTestWall(Vector2.left * 3.9f);
+            CreateTestWall(Vector2.right * 3.9f);
+            var actor = District(EnemyTypes.ManholeThrower, Vector2.right * 2);
+            yield return new WaitForSeconds(.25f);
+            MovePlayer(hero, Vector2.up * 3);
+            yield return Until(() => actor.Bounces == 3);
+            var origin = actor.PayloadPosition;
+            yield return Until(() => !actor.InFlight);
+            Assert.That(Vector2.Distance(origin,actor.PayloadPosition), Is.EqualTo(6).Within(.35f));
+            Assert.That(hero.ReadSnapshot().Armor, Is.EqualTo(30));
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictShotgun_MeasureFiveShotsAtTwoRanges()
+        {
+            yield return StartMap();
+            var hero = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            var hp = hero.GetComponent<DamageReceiver>();
+            var assets = Resources.Load<Stage4CombatAssets>(Stage4CombatAssets.ResourceName);
+            float near = 0;
+            foreach (float distance in new[] { 1.6f, 4.5f })
+            {
+                var guard = (ShieldShotgun)assets.CreateElite(EnemyTypes.ShieldShotgun,null);
+                guard.transform.position = Vector2.right * 3;
+                guard.Initialize(Object.FindFirstObjectByType<TargetRegistry>(), hero);
+                guard.gameObject.SetActive(true);
+                // Trigger the ram against a temporary wall and isolate the following burst.
+                CreateTestWall(Vector2.right * 2);
+                Apply(guard.GetComponent<DamageReceiver>(),100);
+                yield return new WaitForSeconds(.69f);
+                var wall = GameObject.Find("Test World wall");
+                wall.SetActive(false);
+                var body = guard.GetComponent<Rigidbody2D>();
+                body.constraints = RigidbodyConstraints2D.FreezeAll;
+                body.position = Vector2.right * distance;
+                Physics2D.SyncTransforms();
+                float initial = hp.Health + hp.Armor;
+                yield return Until(() => guard.BurstShots == 5);
+                float loss = initial - hp.Health - hp.Armor;
+                TestContext.WriteLine($"Shield burst {distance} cells, damage {loss}");
+                Assert.That(loss, Is.Positive);
+                if (near == 0) near = loss;
+                else Assert.That(loss, Is.LessThan(near));
+                Kill(guard);
+                yield return new WaitForSeconds(.6f);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DistrictTiming_CompareCleanerAndClerkEndpoints()
+        {
+            yield return StartMap();
+            var hero = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            foreach (float interval in new[] { .3f, .4f })
+            {
+                var cleaner = District(EnemyTypes.Cleaner, Vector2.right * 3);
+                cleaner.TurnSeconds = interval;
+                yield return Until(() => cleaner.transform.Find("Strike area") != null);
+                MovePlayer(hero, Vector2.up * 3);
+                var warning = cleaner.transform.Find("Strike area").GetComponent<SpriteRenderer>();
+                yield return Until(() => !warning.enabled);
+                float first = Time.fixedTime;
+                yield return Until(() => warning.enabled);
+                yield return Until(() => !warning.enabled);
+                Assert.That(Time.fixedTime-first, Is.EqualTo(interval).Within(.06f));
+                Kill(cleaner);
+                MovePlayer(hero, Vector2.zero);
+            }
+            foreach (float interval in new[] { .18f, .22f })
+            {
+                var clerk = District(EnemyTypes.Clerk, Vector2.right * 4);
+                clerk.StapleSeconds = interval;
+                yield return Until(() => clerk.Shots == 1);
+                float first = Time.fixedTime;
+                MovePlayer(hero, Vector2.up * 3);
+                yield return Until(() => clerk.Shots == 3);
+                Assert.That(Time.fixedTime-first, Is.EqualTo(2*interval).Within(.06f));
+                Kill(clerk);
+                MovePlayer(hero, Vector2.zero);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CitySummons_TwoOwnersShareSixAndLastSlimeClearsOnce()
+        {
+            yield return StartMap();
+            var hero = Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            var assets = Resources.Load<Stage4CombatAssets>(Stage4CombatAssets.ResourceName);
+            var registry = Object.FindFirstObjectByType<TargetRegistry>();
+            var room = new GameObject("Six summon test").AddComponent<RoomController>();
+            var types = new[] { EnemyTypes.SlimeGrenadier, EnemyTypes.SlimeGrenadier, EnemyTypes.TeleportNurse };
+            var points = types.Select((type, i) => new SpawnPoint("p"+i, i==0 ? -3 : i==1 ? 3 : 0,
+                i==2 ? 3 : 0, 1, new[]{type})).ToArray();
+            var description = new EncounterRoom("test", 0, 0, 12, 12, new RoomBudget(3,3,9,1,6), points, true);
+            var wave = new WavePlan("all", 0, types.Select((type,i) =>
+                new SpawnPlan("test/"+i, type, "p"+i, i==2 ? 0 : 3)));
+            var team = types.Select(type => assets.CreateElite(type, room.transform)).ToArray();
+            room.Configure("test",description,new RoomPlan("test",new[]{wave}),hero,registry,team,
+                Array.Empty<DoorController>(),assets);
+            int clears = 0;
+            room.Cleared += _ => clears++;
+            yield return Until(() => room.State.AliveCount == 3);
+            Kill(team[2]);
+            foreach (var owner in team.OfType<SlimeGrenadier>())
+                Apply(owner.GetComponent<DamageReceiver>(),100);
+            yield return Until(() => room.State.PendingCount == 0);
+            var children = room.GetComponentsInChildren<MiniSlime>();
+            Assert.That(children.Length,Is.EqualTo(6));
+            Kill(team[0]);
+            Kill(team[1]);
+            foreach (var child in children.Take(5)) Kill(child);
+            Assert.That(room.State.AliveCount,Is.EqualTo(1));
+            Assert.That(clears,Is.Zero);
+            Kill(children[5]);
+            Kill(children[5]);
+            Assert.That(room.State.Phase,Is.EqualTo(RoomPhase.Cleared));
+            Assert.That(clears,Is.EqualTo(1));
         }
 
         private static void CreateTestWall(Vector2 point)
