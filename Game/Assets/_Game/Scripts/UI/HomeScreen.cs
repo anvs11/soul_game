@@ -114,7 +114,7 @@ namespace Game.UI
                 FullCityButton = CreateMapButton(panel, font, "Начать CITY", new Vector2(440, -96), 215,
                     () => StartSeededStreet(false, true, true));
                 departure = ((RectTransform)panel).gameObject.AddComponent<CityDepartureView>();
-                departure.Initialize(font, StartAfterDeparture, () => ShowCityProfile(panel), Refresh, () => boundRun.Stage5);
+                departure.Initialize(font, StartAfterDeparture, () => ShowCityProfile(panel), Refresh, () => boundRun.Stage5, () => cityProfilePanel);
                 if (Diagnostics)
                 {
                     departurePreviewButton = CreateMapButton(panel, font, "Убежище и выезд", new Vector2(440, 57), 215,
@@ -325,13 +325,16 @@ namespace Game.UI
             return $"Подтверждено за попытку: {earned} кристаллов\nБаланс в убежище: {snapshot.Profile.ConfirmedCrystals}";
         }
 
+        private Action refreshCity;
         private void ShowCityProfile(Transform parent)
         {
             cityMapPanel?.gameObject.SetActive(false);
             if (cityProfilePanel != null)
             {
+                refreshCity?.Invoke();
                 cityProfilePanel.SetAsLastSibling();
                 cityProfilePanel.gameObject.SetActive(true);
+                FocusProfileClose();
                 return;
             }
             cityProfilePanel = CreateCityDialog("Профиль City", parent, 405);
@@ -393,7 +396,14 @@ namespace Game.UI
                 notice.text = "Подсказки появятся в следующей вылазке";
             });
             Stage5PreviewView.Button("Закрыть", cityProfilePanel, Vector2.down * 180, () => cityProfilePanel.gameObject.SetActive(false));
+            refreshCity=()=>{notice.text="";RefreshCityProfile();};
             RefreshCityProfile();
+            FocusProfileClose();
+            void FocusProfileClose()
+            {
+                var events=UnityEngine.EventSystems.EventSystem.current;
+                if(events!=null) events.SetSelectedGameObject(cityProfilePanel.GetComponentsInChildren<Button>().Last().gameObject);
+            }
         }
 
         private void CreatePreviewProfile(Transform panel)

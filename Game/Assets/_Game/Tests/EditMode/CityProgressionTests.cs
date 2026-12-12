@@ -312,7 +312,37 @@ namespace Game.Tests
         }
 
         [Test]
-        public void FullCityEconomyMatchesDropRatesAndExpectedIncome()
+        public void Shelter5_StreetIncomeUsesReleaseEncounters()
+        {
+            const int count=128;
+            long total=0;
+            int min=int.MaxValue,max=0;
+            var map=Game.StreetMap.StreetMapCatalog.Create();
+            var planner=new EncounterPlanner();
+            for(int seed=0;seed<count;seed++)
+            {
+                var first=planner.Generate(new EncounterRequest(seed,1,1,map));
+                Assert.IsTrue(first.IsSuccess,first.Diagnostic);
+                var route=new Game.StreetMap.CityRegionRoute(first.Plan,false,true);
+                int earned=0,bosses=0;
+                for(int i=0;i<5;i++)
+                foreach(var room in route.PlanAt(i).Rooms)
+                foreach(var wave in room.Waves)
+                foreach(var spawn in wave.Spawns)
+                {
+                    if(EnemyTypes.IsBoss(spawn.EnemyTypeId)) bosses++;
+                    earned+=CityEconomy.RollLoot(seed,spawn.SpawnId,spawn.EnemyTypeId).Crystals;
+                }
+                Assert.AreEqual(1,bosses);
+                total+=earned; min=Math.Min(min,earned); max=Math.Max(max,earned);
+            }
+            TestContext.WriteLine($"Release street 0..127 mean={total/(double)count:F1} min={min} max={max}");
+            Assert.That(min,Is.GreaterThan(ProfileData.FutureRevivalPriceCrystals));
+            Assert.AreEqual(500,ProfileData.FutureRevivalPriceCrystals);
+        }
+
+        [Test]
+        public void LegacyRosterMatchesDropRatesAndExpectedIncome()
         {
             const int seeds = 2048;
             int shooterCount = 0, magazines = 0, zombies = 0, coinDrops = 0, coins = 0, crystals = 0;

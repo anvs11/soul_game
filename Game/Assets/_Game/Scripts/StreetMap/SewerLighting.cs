@@ -26,6 +26,9 @@ namespace Game.StreetMap
             LateUpdate();
         }
 
+        internal void IlluminateCrossing(Vector2 center) =>
+            darkness.SetVector("_BridgeRoom",new Vector4(center.x,center.y,1,0));
+
         private void LateUpdate()
         {
             if (hero != null && darkness != null) darkness.SetVector(Lantern, hero.position);

@@ -9,6 +9,13 @@ namespace Game.StreetMap
     {
         private BoxCollider2D gate;
         private SpriteRenderer skin;
+        private Sprite shutter;
+        internal void DressShutter()
+        {
+            shutter=CityFittings.Art(dimensions.x>dimensions.y ? "Shutter" : "Side");
+            skin.sprite=shutter;
+            skin.color=IsClosed ? Color.white : Color.clear;
+        }
         private Vector2 dimensions;
         private readonly List<Collider2D> occupants = new List<Collider2D>();
         public bool IsClosed => gate != null && gate.enabled;
@@ -35,7 +42,7 @@ namespace Game.StreetMap
         {
             if (closed && !IsClosed && !CanClose()) return false;
             gate.enabled = closed;
-            skin.color = closed ? new Color(.85f, .26f, .18f) : new Color(.2f, .7f, .6f, .16f);
+            skin.color = shutter!=null ? (closed ? Color.white : Color.clear) : closed ? new Color(.85f, .26f, .18f) : new Color(.2f, .7f, .6f, .16f);
             Physics2D.SyncTransforms();
             return true;
         }

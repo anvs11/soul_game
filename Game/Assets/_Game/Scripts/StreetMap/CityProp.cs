@@ -28,7 +28,7 @@ namespace Game.StreetMap
             var center = room.Center;
             var types = district switch
             {
-                0 => new[]{Kind.Sedan,Kind.Signal,Kind.Bin},
+                0 => new[]{Kind.Sedan,Kind.Bin,Kind.Signal},
                 1 => new[]{Kind.Fridge,Kind.Rack,Kind.Trolley},
                 2 => new[]{Kind.Desk,Kind.Cooler,Kind.Chair},
                 _ => new[]{Kind.Pump,Kind.Drain,Kind.Pump}
@@ -50,19 +50,57 @@ namespace Game.StreetMap
                 if (type.HasValue) Skin(shell.gameObject,type.Value,shell.bounds.size,hero);
             }
 
+            foreach(var gate in screen.GetComponentsInChildren<DoorController>())
+                if(room.Bounds.Contains(Vector2Int.FloorToInt(Vector2.MoveTowards(gate.transform.position,center,.8f))))
+                    gate.DressShutter();
+            if(district==1)
+            {
+                var b=room.Bounds;
+                for(int y=b.yMin-1;y<=b.yMax;y++)
+                for(int x=b.xMin-1;x<=b.xMax;x++)
+                {
+                    var c=new Vector2Int(x,y);
+                    bool Open(Vector2Int v)=>screen.RoomContours?.IsWalkable(v) ?? StreetMapLayout.IsWalkable(v);
+                    if(Open(c) || !(Open(c+Vector2Int.up)||Open(c+Vector2Int.down)||Open(c+Vector2Int.right)||Open(c+Vector2Int.left))) continue;
+                    CityFittings.Place(screen.transform,(x+y+seed)%5==0?"Fridge":"Rack",new Vector2(x+.5f,y+.5f),1,1,1);
+                }
+            }
+            if(district==3)
+            {
+                screen.GetComponentInChildren<SewerLighting>()?.IlluminateCrossing(center+Vector2.down*1.5f);
+                foreach(var tile in screen.GetComponentsInChildren<SpriteRenderer>())
+                {
+                    if(!room.Bounds.Contains(Vector2Int.FloorToInt(tile.transform.position))) continue;
+                    if(tile.name=="Переход над водой")
+                    {
+                        var s=tile.bounds.size;
+                        CityFittings.Place(screen.transform,s.x>s.y?"Bridge":"Across",tile.transform.position,s.x,s.y,-3);
+                    }
+                    if(tile.name=="Грязная вода") tile.color=new Color(.18f,.46f,.34f);
+                }
+            }
             // Only use tested side pockets. Preserve the central axes, search points and door lanes.
             Physics2D.SyncTransforms();
             int mask=LayerMask.GetMask("World");
-            var candidates = new[]{new Vector2(-4.3f,3.8f),new Vector2(4.3f,-2),new Vector2(-3.6f,-3.6f),
-                new Vector2(4.1f,3.6f),new Vector2(-5.4f,-1.7f),new Vector2(5.1f,4.6f)};
+            int variant=(int)(((uint)seed + ((uint)seed>>3))%3);
+            Vector2[][] schemes={
+                new Vector2[]{new(-4.3f,3.8f),new(4.3f,-2),new(-3.6f,-3.6f),new(4.1f,3.6f)},
+                new Vector2[]{new(5.1f,4.6f),new(-5.4f,3.6f),new(-5.4f,-1.7f),new(4.4f,-3.7f)},
+                new Vector2[]{new(-5.4f,-3.8f),new(-4.1f,3.5f),new(5.4f,-3.3f),new(4.5f,3.7f)}
+            };
             int placed=0;
-            int variant=(int)((uint)(seed*31+district*13)%2);
-            foreach (var offset in candidates)
+            for(int attempt=0;attempt<204;attempt++)
             {
-                var kind = types[(placed+1+variant)%3];
+                int n=(attempt*73+variant*31)%200;
+                var offset=attempt<4 ? schemes[variant][attempt] :
+                    new Vector2((n%10*.5f+2.6f)*((n/10)%2==0?1:-1),(n/40*.75f+2.25f)*((n/20)%2==0?1:-1));
+                var kind = types[placed];
+                bool partition=district==2 && placed==0;
                 var size = kind switch
                 {
+                    Kind.Sedan => new Vector2(1.65f,2.7f),
                     Kind.Signal => new Vector2(2.4f,.65f),
+                    Kind.Desk when partition => new Vector2(2.8f,.8f),
                     Kind.Desk => new Vector2(2.7f,1.3f),
                     Kind.Fridge or Kind.Rack => new Vector2(1.05f,2.1f),
                     Kind.Cooler => new Vector2(.76f,1.1f),
@@ -74,21 +112,43 @@ namespace Game.StreetMap
                     !CityDistrictDressing.HasClearance(screen.CatalogRoom,offset,size)) continue;
                 var prop = Put(screen.transform,kind,pos,size,hero);
                 prop.name=kind.ToString();
+                if(district==0 && placed==1 && variant==2) prop.face.sprite=CityFittings.Art("Blocks");
+                if(partition)
+                {
+                    prop.face.sprite=CityFittings.Art("Partition");
+                    prop.high=true;
+                }
                 prop.gameObject.layer=LayerMask.NameToLayer("World");
                 prop.gameObject.AddComponent<BoxCollider2D>().size=prop.face.sprite.bounds.size;
                 Physics2D.SyncTransforms();
                 if (++placed>=2) break;
             }
-            if (district==1)
+            if(district==1)
             {
-                Put(screen.transform,Kind.Trolley,center+new Vector2(2.6f,-5.7f),new Vector2(1,.92f));
+                foreach(var tile in screen.GetComponentsInChildren<SpriteRenderer>())
+                    if(tile.name=="Касса" && room.Bounds.Contains(Vector2Int.FloorToInt(tile.transform.position)))
+                        CityFittings.Place(screen.transform,"Till",tile.transform.position,1.35f,.86f,2);
             }
             if (placed<2) Debug.Log($"CITY sample {district} seed={seed} clearance limited props={placed}");
+            Vector2[] pockets={new(-3.2f,4.7f),new(-2.2f,5.25f),new(4.8f,-4),new(6.5f,3.8f),new(-6.7f,-3.6f)};
             for (int i=0;i<5;i++)
             {
-                Vector2 pos = center+new Vector2((i-2)*2.6f,((i+seed)&1)==0 ? 5.85f : -5.85f);
+                var point=pockets[(i+variant)%5];
+                Vector2 pos=center+new Vector2(point.x,variant==1?-point.y:point.y);
+                if(screen.RoomContours?.Overlaps(pos,Vector2.one)==true) pos=center+point*.7f;
                 var tile = Put(screen.transform,district==2 ? Kind.Chair : district==1 ? Kind.Boxes : Kind.Drain,pos,
                     district is 0 or 3 ? new Vector2(.82f,.42f) : new Vector2(.74f,.67f));
+                if(district==2)
+                {
+                    tile.transform.rotation=Quaternion.Euler(0,0,i*71);
+                    for(int sheet=0;sheet<(i%3)+1;sheet++)
+                    {
+                        var paper=CityFittings.Place(screen.transform,"Desk",pos+new Vector2(.42f+sheet*.16f,.12f*sheet),.24f,.32f,-4);
+                        paper.sprite=CityActorArt.Solid;
+                        paper.color=new Color(.8f,.8f,.68f);
+                        paper.transform.rotation=Quaternion.Euler(0,0,45*sheet+i*13);
+                    }
+                }
                 tile.face.sortingOrder=-4;
                 tile.face.color=new Color(.65f,.7f,.7f,.6f);
             }
@@ -103,7 +163,8 @@ namespace Game.StreetMap
             prop.hero = player;
             prop.foot = center.y-size.y/2;
             prop.face = prop.GetComponent<SpriteRenderer>();
-            var sprite = Art(type);
+            var sprite = type is Kind.Sedan or Kind.Desk or Kind.Rack or Kind.Fridge ?
+                CityFittings.Art(type.ToString()) : Art(type);
             prop.face.sprite = sprite;
             prop.transform.localScale = new Vector3(size.x,size.y/sprite.bounds.size.y,1);
             prop.face.sortingOrder = 2;

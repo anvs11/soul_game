@@ -70,6 +70,188 @@ namespace Game.Tests
             SceneManager.SetActiveScene(SceneManager.CreateScene("FixedMapTestCleanup"));
             if (old.IsValid() && old.isLoaded) yield return SceneManager.UnloadSceneAsync(old);
         }
+        [UnityTest]
+        public IEnumerator Shelter5_RoomsDoorsAndPersistentWorkshop()
+        {
+            string folder=CityTestDirectory();
+            var saves=new JsonSaveRepository(folder);
+            Assert.AreEqual(SaveWriteStatus.Saved,saves.TryCommit(0,new ProfileData{revision=1,confirmedCrystals=100}));
+            var run=boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(folder));
+            var home=Object.FindFirstObjectByType<HomeScreen>();
+            Button Named(string label)=>home.GetComponentsInChildren<Button>().Last(b=>b.GetComponentInChildren<Text>()?.text==label);
+            Named("Убежище и выезд").onClick.Invoke();
+            yield return null;
+            var walk=Object.FindFirstObjectByType<ShelterWalk>();
+            Assert.AreEqual(new Vector2(10,6),walk.Position);
+            Assert.AreEqual(1,Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Length);
+            Assert.IsFalse(walk.CanStand(new Vector2(14,11)));
+            Assert.IsFalse(walk.CanStand(new Vector2(20.5f,9)));
+            Assert.IsFalse(walk.CanStand(new Vector2(-11,9)));
+            walk.Walk(Vector2.up*9);
+            yield return null;
+            Assert.AreEqual("Выход в CITY",walk.Nearby);
+            walk.Walk(Vector2.up*(7-walk.Position.y));
+            yield return null;
+            CaptureShelter(walk,"hall");
+            walk.Walk(Vector2.left*17);
+            yield return new WaitForSecondsRealtime(.9f);
+            Assert.AreEqual("Личная комната",walk.CurrentRoom);
+            CaptureShelter(walk,"bedroom");
+            foreach(string id in new[]{"plant","album","shelf","map","terminal"})
+            {
+                var station=walk.GetComponentsInChildren<Button>().First(b=>b.name==id);
+                ExecuteEvents.Execute(station.gameObject,new PointerEventData(EventSystem.current),ExecuteEvents.pointerClickHandler);
+                if(id=="terminal") Assert.NotNull(GameObject.Find("Баланс City"));
+                else Assert.NotNull(GameObject.Find("Комнаты убежища"));
+                Named("Закрыть").onClick.Invoke();
+                yield return null;
+            }
+            walk.Walk(Vector2.right*36);
+            yield return new WaitForSecondsRealtime(.9f);
+            Assert.AreEqual("Мастерская",walk.CurrentRoom);
+            CaptureShelter(walk,"workshop");
+            walk.Walk(Vector2.right*3);
+            yield return null;
+            Assert.AreEqual("Верстак",walk.Nearby);
+            Named("Верстак   ·   E / X").onClick.Invoke();
+            yield return null;
+            Assert.IsTrue(home.GetComponentsInChildren<Text>().Any(t=>t.text.Contains("магазин 8 → 10")));
+            CaptureShelter(walk,"bench");
+            Named("Открыть городской пистолет · 20").onClick.Invoke();
+            Named("Назад к верстаку").onClick.Invoke();
+            Assert.AreEqual(100,run.Stage5.Session.Snapshot.Profile.ConfirmedCrystals);
+            Named("Открыть городской пистолет · 20").onClick.Invoke();
+            Named("Подтвердить").onClick.Invoke();
+            Named("Усилить броню · 80").onClick.Invoke();
+            Named("Подтвердить").onClick.Invoke();
+            Named("Закрыть").onClick.Invoke();
+            var loaded=new Stage5Runtime(folder);
+            var profile=loaded.Session.Snapshot.Profile;
+            Assert.AreEqual(0,profile.ConfirmedCrystals);
+            Assert.AreEqual("pistol-city",profile.SelectedWeaponId);
+            Assert.Contains(CityProgressionSession.ArmorUpgradeId,profile.UnlockedIds.ToArray());
+            run.SetStage5Runtime(loaded);
+            home.FixedSeedInput.text="5";
+            Named("Через дверь в CITY").onClick.Invoke();
+            Named("Пропустить заставку").onClick.Invoke();
+            yield return Until(()=>run.Phase==RunPhase.InArena,run.Error);
+            var screen=Object.FindFirstObjectByType<StreetMapScreen>();
+            var snapshot=screen.Player.ReadSnapshot();
+            Assert.AreEqual(35,snapshot.Armor);
+            Assert.AreEqual(10,snapshot.Magazine);
+            screen.Leave();
+            yield return Until(()=>run.Phase==RunPhase.Home);
+        }
+
+        private static void CaptureShelter(ShelterWalk walk,string name)
+        {
+            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null ||
+                !Environment.GetCommandLineArgs().Contains("-testResults")) return;
+            var canvas=walk.GetComponentInParent<Canvas>();
+            var camera=new GameObject("Shelter capture",typeof(Camera)).GetComponent<Camera>();
+            camera.tag="MainCamera";
+            camera.orthographic=true;
+            camera.backgroundColor=Color.black;
+            camera.clearFlags=CameraClearFlags.SolidColor;
+            var target=RenderTexture.GetTemporary(1280,720,24);
+            var old=RenderTexture.active;
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            try
+            {
+                camera.targetTexture=target;
+                canvas.renderMode=RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera=camera;
+                canvas.planeDistance=10;
+                Canvas.ForceUpdateCanvases();
+                camera.Render();
+                RenderTexture.active=target;
+                image.ReadPixels(new Rect(0,0,1280,720),0,0);
+                var args=Environment.GetCommandLineArgs();
+                var dir=Path.GetDirectoryName(args[Array.IndexOf(args,"-testResults")+1]);
+                File.WriteAllBytes(Path.Combine(dir,name+".png"),image.EncodeToPNG());
+            }
+            finally
+            {
+                canvas.worldCamera=null;
+                canvas.renderMode=RenderMode.ScreenSpaceOverlay;
+                camera.targetTexture=null;
+                RenderTexture.active=old;
+                RenderTexture.ReleaseTemporary(target);
+                Object.Destroy(camera.gameObject);
+                Object.Destroy(image);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Shelter5_InputAndLockedCardsDoNotLaunchOrSpend()
+        {
+            var run=boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            var home=Object.FindFirstObjectByType<HomeScreen>();
+            FindPreviewButton("Убежище и выезд").onClick.Invoke();
+            yield return null;
+            var walk=Object.FindFirstObjectByType<ShelterWalk>();
+            var source=walk.GetComponentInParent<LocalInputSource>();
+            var pad=InputSystem.AddDevice<Gamepad>();
+            var keyboard=InputSystem.AddDevice<Keyboard>();
+            var old=InputSystem.settings.updateMode;
+            var background=InputSystem.settings.backgroundBehavior;
+            var editor=InputSystem.settings.editorInputBehaviorInPlayMode;
+            var pump=walk.gameObject.AddComponent<MapTestInputPump>();
+            try
+            {
+                InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                InputSystem.settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                InputSystem.settings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
+                source.SendMessage("OnApplicationFocus",true);
+                yield return null;
+                pump.ApplyState=()=>InputState.Change(keyboard,new KeyboardState(Key.W));
+                yield return null;
+                yield return null;
+                Assert.Greater(walk.Position.y,6);
+                pump.ApplyState=()=>InputState.Change(keyboard,new KeyboardState());
+                yield return null;
+                walk.Walk(new Vector2(6,9)-walk.Position);
+                yield return null;
+                Assert.AreEqual("Выживший",walk.Nearby);
+                pump.ApplyState=()=>InputState.Change(keyboard,new KeyboardState(Key.E));
+                yield return null;
+                yield return null;
+                Assert.IsTrue(home.GetComponentsInChildren<Text>().Any(t=>t.text=="Суперспособность отсутствует"));
+                var before=walk.Position;
+                pump.ApplyState=()=>InputState.Change(keyboard,new KeyboardState(Key.D));
+                yield return null;
+                yield return null;
+                Assert.AreEqual(before,walk.Position);
+                pump.ApplyState=()=>InputState.Change(keyboard,new KeyboardState(Key.Escape));
+                yield return null;
+                yield return null;
+                Assert.IsNull(GameObject.Find("Суперспособность отсутствует"));
+                pump.ApplyState=()=>InputState.Change(keyboard,new KeyboardState());
+                yield return null;
+                walk.Walk(new Vector2(6.7f,3.8f)-walk.Position);
+                yield return null;
+                pump.ApplyState=()=>InputState.Change(pad,new GamepadState().WithButton(GamepadButton.West));
+                yield return null;
+                yield return null;
+                Assert.IsTrue(home.GetComponentsInChildren<Text>().Any(t=>t.text=="Герой недоступен"));
+                Assert.AreEqual(RunPhase.Home,run.Phase);
+                Assert.AreEqual(0,run.Stage5.Session.Snapshot.Profile.ConfirmedCrystals);
+                source.SendMessage("OnApplicationFocus",false);
+                Assert.AreEqual(Vector2.zero,source.ReadCommand().Move);
+            }
+            finally
+            {
+                pump.enabled=false;
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.RemoveDevice(pad);
+                InputSystem.settings.updateMode=old;
+                InputSystem.settings.backgroundBehavior=background;
+                InputSystem.settings.editorInputBehaviorInPlayMode=editor;
+            }
+        }
+
         private IEnumerator StartMap()
         {
             var home = Object.FindFirstObjectByType<HomeScreen>();
@@ -1021,7 +1203,8 @@ namespace Game.Tests
             yield return StartVisualPreview("Гипермаркет · 2-1");
             Assert.That(run.CitySegmentId, Is.EqualTo("2-1"));
             Assert.That(GameObject.Find("Воротник шубы"), Is.Not.Null);
-            Assert.That(GameObject.Find("Подсобная · подпись"), Is.Not.Null);
+            Assert.That(GameObject.Find("Подсобная · подпись"), Is.Null);
+            Assert.That(GameObject.Find("Entry"), Is.Not.Null);
             Assert.That(GameObject.Find("Тело водителя погрузчика"), Is.Not.Null);
             Assert.That(GameObject.Find("Тело полицейского"), Is.Not.Null);
             var map = Object.FindFirstObjectByType<StreetMapScreen>();
@@ -1043,8 +1226,8 @@ namespace Game.Tests
 
             yield return StartVisualPreview("Офис и лифт · 3-4 → 3-5");
             Assert.That(run.CitySegmentId, Is.EqualTo("3-4"));
-            Assert.That(GameObject.Find("Тренажёрный зал · подпись"), Is.Not.Null);
-            Assert.That(GameObject.Find("Столовая · подпись"), Is.Not.Null);
+            Assert.That(GameObject.Find("Weights"), Is.Not.Null);
+            Assert.That(GameObject.Find("Microwave"), Is.Not.Null);
             Assert.That(GameObject.Find("Перегородка"), Is.Not.Null);
             map = Object.FindFirstObjectByType<StreetMapScreen>();
             yield return ClearVisualSegment(map);
@@ -1373,14 +1556,14 @@ namespace Game.Tests
         }
 
         [UnityTest]
-        public IEnumerator CitySamples_FourDistrictsAndSixInteriors()
+        public IEnumerator CitySamples_FourDistrictsAndSixInteriors([Values(0,17,42)] int seed)
         {
             var run = boot.Coordinator;
             run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
             string[] labels = {"Улица · 1-1 → 1-3","Гипермаркет · 2-1","Офис и лифт · 3-4 → 3-5","Крыша и канализация · 3-5 → 4-5"};
             for (int district=0;district<4;district++)
             {
-                yield return StartVisualPreview(labels[district]);
+                yield return StartVisualPreview(labels[district],seed);
                 var map=Object.FindFirstObjectByType<StreetMapScreen>();
                 if (district==3)
                 {
@@ -1398,10 +1581,17 @@ namespace Game.Tests
                 var center=map.MapRooms[1].Center;
                 var props=map.GetComponentsInChildren<CityProp>().Where(p=>Vector2.Distance(p.transform.position,center)<10).ToArray();
                 Assert.That(props.Length,Is.GreaterThanOrEqualTo(6),labels[district]);
+                foreach(var obstacle in props.Where(item=>item.GetComponent<BoxCollider2D>()!=null))
+                {
+                    var collider=obstacle.GetComponent<BoxCollider2D>();
+                    var sprite=obstacle.GetComponent<SpriteRenderer>();
+                    Assert.Less(Vector2.Distance(collider.bounds.size,sprite.bounds.size),.02f,obstacle.name);
+                    Assert.IsTrue(map.MapRooms[1].Bounds.Contains(Vector2Int.FloorToInt(obstacle.transform.position)));
+                }
                 var paths=StreetMapCatalog.Reachable(.46f,map.RoomContours);
                 foreach(var room in map.MapRooms)
                     Assert.That(paths.Contains(Vector2Int.FloorToInt(room.Center)),Is.True,"unreachable "+room.Id+" "+district);
-                Debug.Log($"CITY sample {run.CitySegmentId} seed=0 reachable={paths.Count} props={props.Length}");
+                Debug.Log($"CITY sample {run.CitySegmentId} seed={seed} reachable={paths.Count} props={props.Length}");
                 var body=map.Player.GetComponent<Rigidbody2D>();
                 var cover=props.First(p=>p.GetComponentInParent<BoxCollider2D>()!=null);
                 var bounds=cover.GetComponent<SpriteRenderer>().bounds;
@@ -1410,7 +1600,7 @@ namespace Game.Tests
                     Park(body,(Vector2)bounds.center+Vector2.up*side*(bounds.extents.y+.43f));
                     yield return null;
                     yield return null;
-                    CaptureCity(center,"district-"+district+"-"+side,8.5f);
+                    CaptureCity(center,seed+"-district-"+district+"-"+side,8.5f);
                 }
                 if (district<3)
                 {
@@ -1421,7 +1611,7 @@ namespace Game.Tests
                         view.AddStop(i==0?PreviewNpc.Broker:PreviewNpc.Dealer,"sample"+i,interior+Vector2.right*40,interior,3);
                         Physics2D.SyncTransforms();
                         Assert.IsFalse(Physics2D.CircleCast(interior+Vector2.down*4,.46f,Vector2.up,4,LayerMask.GetMask("World")));
-                        CaptureCity(interior,"npc-"+district+"-"+i,5.6f);
+                        CaptureCity(interior,seed+"-npc-"+district+"-"+i,5.6f);
                     }
                 }
                 map.Leave();
@@ -1464,11 +1654,11 @@ namespace Game.Tests
             }
         }
 
-        private IEnumerator StartVisualPreview(string label)
+        private IEnumerator StartVisualPreview(string label,int seed=0)
         {
             var home = Object.FindFirstObjectByType<HomeScreen>();
             if (home.IsShowingResult) home.PrimaryButton.onClick.Invoke();
-            home.FixedSeedInput.text = "0";
+            home.FixedSeedInput.text = seed.ToString();
             FindPreviewButton("Карта города").onClick.Invoke();
             FindPreviewButton(label).onClick.Invoke();
             yield return Until(() => boot.Coordinator.Phase == RunPhase.InArena, boot.Coordinator.Error);

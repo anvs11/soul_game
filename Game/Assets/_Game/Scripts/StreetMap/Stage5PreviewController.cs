@@ -185,7 +185,7 @@ namespace Game.StreetMap
             Wall(interior + new Vector2(6, 0), new Vector2(.5f, 10));
             Wall(interior + new Vector2(0, 5), new Vector2(12, .5f));
             Wall(interior + new Vector2(0, -5), new Vector2(12, .5f));
-            Tile("Выход", Exit(stop), new Vector2(1.2f, .35f), Color.white, 1);
+            CityFittings.Place(transform,"Entry",Exit(stop),1.85f,1.15f);
             Vector2 npcPosition = interior + Vector2.up * 2.4f;
             bool winterCoat = district == 1 && dealer;
             var trader = Tile(stop.Name, npcPosition, new Vector2(winterCoat ? 1.13f : .85f, 1.15f),

@@ -196,35 +196,62 @@ namespace Game.StreetMap
 
         internal static void DressTraderRoom(Stage5PreviewController view, Vector2 center, int district, bool dealer)
         {
-            string title = district switch
-            {
-                0 => dealer ? "Квартира" : "Мастерская в переулке",
-                1 => dealer ? "Холодильная камера" : "Подсобная",
-                _ => dealer ? "Столовая" : "Тренажёрный зал"
-            };
-            WorldSign(view,center+Vector2.up*4.2f,title);
             for (int row=-4;row<=4;row++)
             {
                 view.Tile("Шов пола",center+Vector2.up*row,new Vector2(11.45f,.045f),new Color(.06f,.08f,.1f,.45f),-2);
                 for (int x=-5;x<=5;x+=2)
                     view.Tile("Стык",center+new Vector2(x+(row&1),row+.5f),new Vector2(.045f,1),new Color(.08f,.10f,.12f,.4f),-2);
             }
-            var type = district switch
+            void Item(CityProp.Kind item,float x,float y,float w,float h) =>
+                CityProp.Put(view.transform,item,center+new Vector2(x,y),new Vector2(w,h));
+            void Detail(string item,float x,float y,float w,float h) =>
+                CityFittings.Place(view.transform,item,center+new Vector2(x,y),w,h);
+            var light=district==1 ? new Color(.69f,.88f,1) : new Color(1,.79f,.44f);
+            view.Tile("Светильник",center+new Vector2(-3.9f,4.2f),new Vector2(2.4f,.12f),light,2);
+            switch(district*2+(dealer?1:0))
             {
-                0 => dealer ? CityProp.Kind.Chair : CityProp.Kind.Workbench,
-                1 => dealer ? CityProp.Kind.Meat : CityProp.Kind.Boxes,
-                _ => dealer ? CityProp.Kind.Table : CityProp.Kind.Treadmill
-            };
-            for (int side=-1;side<=1;side+=2)
-            {
-                var wing=center+new Vector2(side*4,0);
-                for (int i=0;i<2;i++)
-                    CityProp.Put(view.transform,type,wing+Vector2.up*(2.25f-i*3.4f),
-                        district==1 && dealer ? new Vector2(1.2f,2.3f) : new Vector2(2,1.65f));
-                view.Tile("Светильник",wing+Vector2.up*4,new Vector2(1.75f,.15f),
-                    district==1 ? new Color(.69f,.88f,1) : new Color(1,.79f,.44f),2);
-                if (district==2 && !dealer)
-                    CityProp.Put(view.transform,CityProp.Kind.Chair,wing+Vector2.down*3,new Vector2(1.1f,.85f));
+                case 0:
+                    Item(CityProp.Kind.Workbench,-4.1f,2.7f,2.6f,1.6f);
+                    Detail("Wheel",-4.6f,1.4f,1.1f,1.1f);
+                    Detail("Wheel",-3.7f,1.15f,.95f,.95f);
+                    Detail("Generator",4, -1.6f,2,1.65f);
+                    Item(CityProp.Kind.Boxes,4.35f,3,1.75f,1.6f);
+                    for(int i=0;i<8;i++) view.Tile("Кабель",center+new Vector2(4+.4f*Mathf.Sin(i),i*.4f-.75f),new Vector2(.1f,.5f),Color.black,0);
+                    break;
+                case 1:
+                    view.Tile("Ковёр",center+new Vector2(-3,-.25f),new Vector2(4,3),new Color(.44f,.2f,.17f),-1);
+                    Detail("Sofa",-3.9f,1,3.2f,1.6f);
+                    Item(CityProp.Kind.Fridge,4.7f,3,1.45f,2.6f);
+                    Item(CityProp.Kind.Table,-3,-1,1.5f,.95f);
+                    Item(CityProp.Kind.Rack,4.8f,-2.4f,1.25f,2.2f);
+                    break;
+                case 2:
+                    for(int i=0;i<3;i++) Item(CityProp.Kind.Boxes,-4.6f+i*.65f,3-i*.84f,1.8f,1.45f);
+                    Item(CityProp.Kind.Trolley,-4,-1.7f,1.25f,1.2f);
+                    Item(CityProp.Kind.Workbench,4,2.7f,2.8f,1.5f);
+                    Item(CityProp.Kind.Rack,4.75f,-.5f,1.35f,3.2f);
+                    break;
+                case 3:
+                    for(int i=0;i<3;i++) Item(CityProp.Kind.Meat,-5+i,2.5f-i*.2f,.9f,2.8f);
+                    Detail("Fan",4,3.4f,1.55f,1.55f);
+                    Item(CityProp.Kind.Boxes,4.2f,-1.6f,2.4f,2);
+                    for(int i=0;i<18;i++) view.Tile("Иней",center+new Vector2(i*.6f-5,4.48f),new Vector2(.15f,.2f+i%4*.13f),light,1);
+                    break;
+                case 4:
+                    Item(CityProp.Kind.Treadmill,-4.45f,2,1.4f,3.2f);
+                    Item(CityProp.Kind.Treadmill,-2.9f,2,1.4f,3.2f);
+                    Detail("Bag",4.45f,2.65f,1.5f,3.4f);
+                    Detail("Weights",3.7f,-2,2.5f,1.65f);
+                    Item(CityProp.Kind.Chair,-3.5f,-2,2.6f,.95f);
+                    break;
+                default:
+                    Item(CityProp.Kind.Table,-4,1.45f,2.7f,1.75f);
+                    Item(CityProp.Kind.Table,-3.5f,-1.6f,2.7f,1.75f);
+                    Item(CityProp.Kind.Workbench,4,2.55f,3,1.65f);
+                    Detail("Microwave",4.5f,3.55f,1.6f,.95f);
+                    Detail("Coffee",3.15f,3.65f,.92f,1.4f);
+                    for(int i=0;i<3;i++) view.Tile("Поднос",center+new Vector2(3+i*.8f,2),new Vector2(.65f,.45f),light,3);
+                    break;
             }
             if (!dealer) CityProp.Put(view.transform,CityProp.Kind.Workbench,center+Vector2.up*1.35f,new Vector2(2.7f,1.1f));
         }
