@@ -20,6 +20,7 @@ namespace Game.StreetMap
         private DoorController[] doors;
         private bool clearPublished;
         public RoomEncounterState State { get; private set; }
+        internal int SlimeCount { get; private set; }
         public string RunId { get; private set; }
         public string RoomId => room.RoomId;
         public IReadOnlyList<DoorController> Doors => doors;
@@ -94,7 +95,7 @@ namespace Game.StreetMap
                 child.Initialize(registry, hero);
                 PlaceInactiveActor(child, point);
                 child.gameObject.SetActive(true);
-                if (TryMaterializeSummon(ownerId, slot, child)) return true;
+                if (TryMaterializeSummon(ownerId, slot, child)) { SlimeCount++; return true; }
                 Debug.Log($"Summon {ownerId}/{slot} rejected at {point}; phase={State.Phase}, targetActive={child.isActiveAndEnabled}, targetDead={child.IsDead}");
                 child.gameObject.SetActive(false);
                 Destroy(child.gameObject);

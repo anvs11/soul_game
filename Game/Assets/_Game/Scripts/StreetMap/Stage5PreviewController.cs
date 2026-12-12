@@ -156,7 +156,7 @@ namespace Game.StreetMap
             Render();
         }
 
-        private void AddStop(PreviewNpc kind, string id, Vector2 road, Vector2 interior, int price, bool? verticalDoor = null)
+        internal void AddStop(PreviewNpc kind, string id, Vector2 road, Vector2 interior, int price, bool? verticalDoor = null)
         {
             var stop = new Stop { Kind = kind, Id = id, Road = road, Interior = interior, Price = price, Live = city != null };
             stops.Add(stop);
@@ -188,8 +188,12 @@ namespace Game.StreetMap
             Tile("Выход", Exit(stop), new Vector2(1.2f, .35f), Color.white, 1);
             Vector2 npcPosition = interior + Vector2.up * 2.4f;
             bool winterCoat = district == 1 && dealer;
-            Tile(stop.Name, npcPosition, new Vector2(winterCoat ? 1.13f : .85f, 1.15f),
+            var trader = Tile(stop.Name, npcPosition, new Vector2(winterCoat ? 1.13f : .85f, 1.15f),
                 winterCoat ? new Color(.53f,.40f,.25f) : dealer ? new Color(.42f,.35f,.58f) : new Color(.6f,.47f,.29f), 2);
+            var portrait = trader.GetComponent<SpriteRenderer>();
+            portrait.sprite = Game.AI.CityActorArt.Figure("trader_"+district+"_"+dealer,portrait.color,winterCoat);
+            portrait.color = Color.white;
+            trader.AddComponent<TraderIdle>();
             if (winterCoat)
                 Tile("Воротник шубы", npcPosition + Vector2.up * .25f, new Vector2(1.10f,.22f), new Color(.77f,.69f,.54f), 3);
             WorldLabel(transform, interior + Vector2.up * 3.2f, stop.Name);
@@ -215,9 +219,9 @@ namespace Game.StreetMap
             var tile = new GameObject(label);
             tile.transform.SetParent(transform, false);
             tile.transform.position = position;
-            tile.transform.localScale = new Vector3(size.x / sprite.bounds.size.x, size.y / sprite.bounds.size.y, 1f);
             var renderer = tile.AddComponent<SpriteRenderer>();
-            renderer.sprite = sprite;
+            renderer.sprite = Game.AI.CityActorArt.Solid;
+            tile.transform.localScale = new Vector3(size.x,size.y,1);
             renderer.color = color;
             renderer.sortingOrder = order;
             return tile;
@@ -261,7 +265,7 @@ namespace Game.StreetMap
         {
             var wall = Tile("Стена", position, size, new Color(.08f, .09f, .10f), 1);
             wall.layer = LayerMask.NameToLayer("World");
-            wall.AddComponent<BoxCollider2D>().size = sprite.bounds.size;
+            wall.AddComponent<BoxCollider2D>().size = Vector2.one;
         }
 
         private void OnDeath(RoomController room, string spawn, string type, Vector2 position)
@@ -435,6 +439,13 @@ namespace Game.StreetMap
 
         public void TryVisit()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            var stop = inside ?? NearbyEntrance();
+            float distance = stop == null ? -1 : Vector2.Distance(body.position,inside == null ? stop.Road : stop.Interior + Vector2.up*.4f);
+            string action = !CanInteract ? "blocked" : supplies.Open ? "medkit" : stop == null ? "no entrance" :
+                inside == null ? "enter" : offerOpen ? "confirm" : AtExit(inside) ? "exit" : !AtCounter(inside) ? "too far" : inside.State.ToString();
+            Debug.Log($"CITY visit frame={Time.frameCount} npc={stop?.Name} distance={distance:F2} action={action}");
+#endif
             if (!CanInteract) return;
             if (supplies.Open) { ApplyMedkit(); return; }
             if (inside == null)

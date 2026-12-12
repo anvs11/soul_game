@@ -8,13 +8,13 @@ using UnityEngine.UI;
 
 namespace Game.UI
 {
-    internal enum CityCue { Hit, Hurt, Empty, Reload, Pickup, Warning, Victory, Evacuation }
+    internal enum CityCue { Hit, Hurt, Empty, Reload, Pickup, Warning, Victory, Evacuation, Siren, Ice, Flock, Sludge }
 
     internal sealed class CityFeedback : MonoBehaviour
     {
         private const int SampleRate = 22050;
-        private static readonly AudioClip[] Clips = new AudioClip[8];
-        private readonly double[] nextCue = new double[8];
+        private static readonly AudioClip[] Clips = new AudioClip[12];
+        private readonly double[] nextCue = new double[12];
         private AudioSource source;
         private PlayerCombatFacade hero;
         private ActorMotor2D motor;
@@ -56,7 +56,8 @@ namespace Game.UI
 
         private void OnWarning(EliteEnemy elite)
         {
-            if (elite.gameObject.scene == gameObject.scene) Play(CityCue.Warning, .28);
+            if (elite.gameObject.scene != gameObject.scene) return;
+            Play(elite is CityHeavyBoss boss ? (CityCue)((int)CityCue.Siren+boss.District) : CityCue.Warning,.28);
         }
 
         internal void Play(CityCue cue, double spacing = .10)
@@ -110,6 +111,10 @@ namespace Game.UI
                 CityCue.Empty => (.09f, 1250f, 240f, .78f, 1),
                 CityCue.Reload => (.32f, 430f, 370f, .70f, 3),
                 CityCue.Pickup => (.22f, 580f, 1080f, .02f, 2),
+                CityCue.Siren => (.52f, 340f, 690f, .05f, 2),
+                CityCue.Ice => (.42f, 1720f, 850f, .21f, 3),
+                CityCue.Flock => (.64f, 810f, 290f, .56f, 3),
+                CityCue.Sludge => (.72f, 145f, 48f, .32f, 2),
                 CityCue.Warning => (.46f, 420f, 285f, .08f, 2),
                 CityCue.Victory => (.74f, 392f, 782f, .02f, 4),
                 _ => (.91f, 55f, 113f, .22f, 1)

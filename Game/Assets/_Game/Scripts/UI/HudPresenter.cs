@@ -56,6 +56,51 @@ namespace Game.UI
             }
             encounter.text = text;
         }
+        private Image bossFill;
+        private Text bossCaption;
+        internal void BossBar(Game.AI.CityHeavyBoss boss, bool practice)
+        {
+            if (!boss.isActiveAndEnabled || boss.IsDead)
+            {
+                if (bossCaption != null) bossCaption.transform.parent.gameObject.SetActive(false);
+                return;
+            }
+            if (bossCaption == null)
+            {
+                var bar = Rect("CityBossHP",safeRoot);
+                bar.anchorMin = new Vector2(.31f,1);
+                bar.anchorMax = new Vector2(.69f,1);
+                bar.offsetMin = new Vector2(0,-178);
+                bar.offsetMax = new Vector2(0,-124);
+                var bg = bar.gameObject.AddComponent<Image>();
+                bg.raycastTarget = false;
+                bg.color = new Color(.035f,.055f,.065f,.92f);
+                var fill = Rect("HP",bar);
+                Stretch(fill);
+                bossFill = fill.gameObject.AddComponent<Image>();
+                bossFill.raycastTarget = false;
+                bossFill.color = new Color(.71f,.18f,.12f);
+                for (int i=1;i<=2;i++)
+                {
+                    var tick = Rect(i==1?"200":"400",bar);
+                    tick.anchorMin = new Vector2(i/3f,0);
+                    tick.anchorMax = new Vector2(i/3f,.23f);
+                    tick.offsetMin = new Vector2(-2,0);
+                    tick.offsetMax = new Vector2(2,0);
+                    tick.gameObject.AddComponent<Image>().raycastTarget = false;
+                }
+                bossCaption = Label("Phase",bar);
+                Stretch(bossCaption.rectTransform);
+                bossCaption.resizeTextForBestFit = true;
+            }
+            bossCaption.transform.parent.gameObject.SetActive(true);
+            var hp = boss.GetComponent<Game.Actors.DamageReceiver>();
+            bossFill.rectTransform.anchorMax = new Vector2(hp.Health/hp.MaxHealth,.13f);
+            string title = HomeScreen.PracticeBossNames[boss.District];
+            bossCaption.text = $"{title} · {hp.Health:0}/600 · стадия {boss.Stage}" +
+                (practice ? $"\n{boss.ActionLabel} · очередь {boss.Pending}" +
+                (boss.Coverage>0 ? $" · пол {boss.Coverage:P0}" : "") : "");
+        }
         private void OnDisable() => Unbind();
         private void OnDestroy() => Unbind();
         private void Awake() { EnsureView(); Unbind(); }

@@ -1116,6 +1116,12 @@ namespace Game.Tests
             Park(zombieBody, origin + Vector2.left * 2.1f);
             Park(playerBody, origin + Vector2.right * 2.1f);
             Assert.That(Physics2D.Linecast(zombieBody.position, playerBody.position, LayerMask.GetMask("World")).collider, Is.SameAs(shelf));
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.That(perception.HasLineOfSight, Is.False);
+            Assert.That(perception.PursuitPosition.x, Is.LessThan(origin.x));
+            perception.Hear(map.Player.GetComponent<WeaponController>(),playerBody.position);
+            Assert.That(perception.PursuitPosition,Is.EqualTo(playerBody.position));
             yield return Until(() => zombieBody.position.x > origin.x + .75f, "Melee stayed on the wrong side of the shelf.");
         }
 
@@ -1301,12 +1307,12 @@ namespace Game.Tests
                     var boss = Object.FindFirstObjectByType<CityHeavyBoss>();
                     Assert.That(boss, Is.Not.Null);
                     var damage = boss.GetComponent<DamageReceiver>();
-                    Assert.That(damage.Health, Is.EqualTo(300));
-                    yield return Until(() => boss.GetComponentsInChildren<SpriteRenderer>().Count(renderer =>
-                        renderer.enabled && renderer.name == "City boss warning") == 3);
-                    Apply(damage, 160);
-                    yield return Until(() => boss.GetComponentsInChildren<SpriteRenderer>().Count(renderer =>
-                        renderer.enabled && renderer.name == "City boss warning") == 5);
+                    Assert.That(damage.Health, Is.EqualTo(600));
+                    yield return Until(() => boss.Pools > 0);
+                    Apply(damage, 200);
+                    yield return Until(() => boss.Stage == 2 && boss.VineCount == 5);
+                    Apply(damage, 200);
+                    Assert.That(boss.Pending,Is.EqualTo(1));
                 }
                 foreach (var actor in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
                     if (actor is IEnemyTarget enemy && !enemy.IsDead) Kill(actor);
@@ -1327,6 +1333,135 @@ namespace Game.Tests
             Assert.That(Vector2.Distance(hatch.transform.position, map.Portal.transform.position), Is.GreaterThanOrEqualTo(3.19f));
             Park(map.Player.GetComponent<Rigidbody2D>(), hatch.transform.position);
             map.TryExit();
+        }
+
+        [UnityTest]
+        public IEnumerator CityBalance_SameSeedOrdinaryAndMixed()
+        {
+            var run = boot.Coordinator;
+            const int seed=0;
+            var plan=new EncounterPlanner().Generate(new EncounterRequest(seed,1,1,StreetMapCatalog.Create())).Plan;
+            for (int mixed=0;mixed<=1;mixed++)
+            {
+                run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+                run.StartRun(RunRequest.Stage5City(plan,true,useCityLayoutVariants:true));
+                yield return Until(()=>run.Phase==RunPhase.InArena);
+                var screen=Object.FindFirstObjectByType<StreetMapScreen>();
+                var hero=screen.Player;
+                var input=SetSewerTestInput(hero);
+                var room=screen.Rooms[0];
+                var before=hero.ReadSnapshot();
+                Assert.IsTrue(room.State.Plan.Waves[0].Spawns.Any(s=>s.EnemyTypeId==EnemyTypes.SlimeGrenadier));
+                Park(hero.GetComponent<Rigidbody2D>(),screen.MapRooms[1].Center);
+                yield return Until(()=>room.State.AliveCount==room.State.Plan.Waves[0].Spawns.Count);
+                var elite=Object.FindFirstObjectByType<SlimeGrenadier>();
+                Assert.NotNull(elite);
+                if (mixed==0) Kill(elite);
+                input.Attack=true;
+                Time.timeScale=3;
+                yield return new WaitForSeconds(3);
+                Time.timeScale=1;
+                input.Attack=false;
+                var after=hero.ReadSnapshot();
+                int used=before.Magazine+before.ReserveAmmo-after.Magazine-after.ReserveAmmo;
+                Assert.That(used,Is.Positive);
+                Debug.Log($"CITY paired seed={seed} mixed={mixed} segment=1-1 room=combat_a seconds=3 spent={used} " +
+                    $"lost={before.Health+before.Armor-after.Health-after.Armor} healing=0 summons={room.SlimeCount} remaining={room.State.AliveCount}");
+                screen.Leave();
+                yield return Until(()=>run.Phase==RunPhase.Home);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CitySamples_FourDistrictsAndSixInteriors()
+        {
+            var run = boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            string[] labels = {"Улица · 1-1 → 1-3","Гипермаркет · 2-1","Офис и лифт · 3-4 → 3-5","Крыша и канализация · 3-5 → 4-5"};
+            for (int district=0;district<4;district++)
+            {
+                yield return StartVisualPreview(labels[district]);
+                var map=Object.FindFirstObjectByType<StreetMapScreen>();
+                if (district==3)
+                {
+                    yield return ClearVisualSegment(map);
+                    OpenSewerHatch(map);
+                    FindPreviewButton("Спуститься").onClick.Invoke();
+                    yield return Until(()=>run.Phase==RunPhase.InArena && run.CitySegmentId=="4-1");
+                    map=Object.FindFirstObjectByType<StreetMapScreen>();
+                    yield return ClearSewerTestSegment(map);
+                    UsePortal(map);
+                    yield return Until(()=>run.Phase==RunPhase.InArena && run.CitySegmentId=="4-2");
+                    map=Object.FindFirstObjectByType<StreetMapScreen>();
+                }
+                yield return null;
+                var center=map.MapRooms[1].Center;
+                var props=map.GetComponentsInChildren<CityProp>().Where(p=>Vector2.Distance(p.transform.position,center)<10).ToArray();
+                Assert.That(props.Length,Is.GreaterThanOrEqualTo(6),labels[district]);
+                var paths=StreetMapCatalog.Reachable(.46f,map.RoomContours);
+                foreach(var room in map.MapRooms)
+                    Assert.That(paths.Contains(Vector2Int.FloorToInt(room.Center)),Is.True,"unreachable "+room.Id+" "+district);
+                Debug.Log($"CITY sample {run.CitySegmentId} seed=0 reachable={paths.Count} props={props.Length}");
+                var body=map.Player.GetComponent<Rigidbody2D>();
+                var cover=props.First(p=>p.GetComponentInParent<BoxCollider2D>()!=null);
+                var bounds=cover.GetComponent<SpriteRenderer>().bounds;
+                for (int side=-1;side<=1;side+=2)
+                {
+                    Park(body,(Vector2)bounds.center+Vector2.up*side*(bounds.extents.y+.43f));
+                    yield return null;
+                    yield return null;
+                    CaptureCity(center,"district-"+district+"-"+side,8.5f);
+                }
+                if (district<3)
+                {
+                    var view=map.GetComponent<Stage5PreviewController>();
+                    for(int i=0;i<2;i++)
+                    {
+                        Vector2 interior=new Vector2(220+20*i,-64);
+                        view.AddStop(i==0?PreviewNpc.Broker:PreviewNpc.Dealer,"sample"+i,interior+Vector2.right*40,interior,3);
+                        Physics2D.SyncTransforms();
+                        Assert.IsFalse(Physics2D.CircleCast(interior+Vector2.down*4,.46f,Vector2.up,4,LayerMask.GetMask("World")));
+                        CaptureCity(interior,"npc-"+district+"-"+i,5.6f);
+                    }
+                }
+                map.Leave();
+                yield return Until(()=>run.Phase==RunPhase.Home);
+            }
+        }
+
+        private static void CaptureCity(Vector2 center,string label,float size)
+        {
+            if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            var args=Environment.GetCommandLineArgs();
+            int index=Array.IndexOf(args,"-testResults");
+            if (index<0) return;
+            string file=Path.Combine(Path.GetDirectoryName(args[index+1]),label+".png");
+            var camera=Camera.main;
+            var old=camera.transform.position;
+            var zoom=camera.orthographicSize;
+            var target=camera.targetTexture;
+            var active=RenderTexture.active;
+            var frame=RenderTexture.GetTemporary(1280,720,24);
+            var pixels=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            try
+            {
+                camera.transform.position=new Vector3(center.x,center.y,old.z);
+                camera.orthographicSize=size;
+                camera.targetTexture=frame;
+                camera.Render();
+                RenderTexture.active=frame;
+                pixels.ReadPixels(new Rect(0,0,1280,720),0,0);
+                File.WriteAllBytes(file,pixels.EncodeToPNG());
+            }
+            finally
+            {
+                camera.targetTexture=target;
+                camera.transform.position=old;
+                camera.orthographicSize=zoom;
+                RenderTexture.active=active;
+                RenderTexture.ReleaseTemporary(frame);
+                Object.Destroy(pixels);
+            }
         }
 
         private IEnumerator StartVisualPreview(string label)
@@ -1718,6 +1853,164 @@ namespace Game.Tests
         }
 
         [UnityTest]
+        public IEnumerator CityPhases_ExactThresholdsFrostAndDeathDuringTransition()
+        {
+            var run = boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            for (int district=0;district<4;district++)
+            {
+                run.StartRun(RunRequest.PracticeCityBoss(district));
+                yield return Until(()=>run.Phase==RunPhase.InArena);
+                var screen=Object.FindFirstObjectByType<StreetMapScreen>();
+                yield return Until(()=>screen.Rooms[0].State.AliveCount==1);
+                var boss=Object.FindFirstObjectByType<CityHeavyBoss>();
+                var receiver=boss.GetComponent<DamageReceiver>();
+                var player=screen.Player.GetComponent<DamageReceiver>();
+                player.ApplyDamage(new DamagePacket(-1,1,protectionSecondsOverride:100));
+                Apply(receiver,200);
+                Time.timeScale=4;
+                yield return Until(()=>boss.Stage==2);
+                if (district==1)
+                {
+                    var motor=screen.Player.GetComponent<ActorMotor2D>();
+                    var body=screen.Player.GetComponent<Rigidbody2D>();
+                    Park(body,(Vector2)boss.transform.position+Vector2.right*2);
+                    yield return Until(()=>Mathf.Approximately(motor.FrostSpeed,.8f));
+                    var dodge=screen.Player.GetComponent<PlayerDodgeController>();
+                    Assert.IsTrue(dodge.TryRequestDodge(Vector2.right));
+                    Assert.That(dodge.Step(.02f),Is.EqualTo(.192f).Within(.001f));
+                    Park(body,screen.MapRooms[0].Center+Vector2.down*8);
+                    yield return Until(()=>Mathf.Approximately(motor.FrostSpeed,1));
+                }
+                if (district==0)
+                {
+                    yield return Until(()=>Object.FindObjectsByType<CityShieldGuard>(FindObjectsSortMode.None).Length==2);
+                    foreach(var guard in Object.FindObjectsByType<CityShieldGuard>(FindObjectsSortMode.None))
+                    {
+                        var hp=guard.GetComponent<DamageReceiver>();
+                        Apply(hp,100);
+                        Apply(hp,100);
+                    }
+                }
+                Apply(receiver,200);
+                Assert.That(receiver.Health,Is.EqualTo(200));
+                yield return Until(()=>boss.Stage==3);
+                if (district==0)
+                    yield return Until(()=>Object.FindObjectsByType<CityShieldGuard>(FindObjectsSortMode.None).Count(g=>!g.IsDead)==4);
+                var action=boss.ActionLabel;
+                Time.timeScale=0;
+                yield return new WaitForSecondsRealtime(.1f);
+                Assert.That(boss.ActionLabel,Is.EqualTo(action));
+                Time.timeScale=1;
+                Apply(receiver,999);
+                Assert.That(boss.Pending,Is.Zero);
+                Assert.That(boss.Pools,Is.Zero);
+                Assert.That(boss.VineCount,Is.Zero);
+                yield return null;
+                Assert.That(Object.FindObjectsByType<CityShieldGuard>(FindObjectsSortMode.None),Is.Empty);
+                if (run.Phase==RunPhase.InArena) screen.Leave();
+                yield return Until(()=>run.Phase==RunPhase.Home);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CityPhases_QueuePauseSummonsAndCore()
+        {
+            var run = boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            for (int district=0;district<4;district++)
+            {
+                run.StartRun(RunRequest.PracticeCityBoss(district));
+                yield return Until(() => run.Phase == RunPhase.InArena);
+                var screen = Object.FindFirstObjectByType<StreetMapScreen>();
+                yield return Until(() => screen.Rooms[0].State.AliveCount == 1);
+                var boss = Object.FindFirstObjectByType<CityHeavyBoss>();
+                var hp = boss.GetComponent<DamageReceiver>();
+                var player = screen.Player.GetComponent<DamageReceiver>();
+                player.ApplyDamage(new DamagePacket(-1,1,protectionSecondsOverride:100));
+                Assert.That(hp.Health, Is.EqualTo(600));
+                Apply(hp,150);
+                Apply(hp,300);
+                Assert.That(boss.Pending,Is.EqualTo(2));
+                Time.timeScale = 5;
+                yield return Until(()=>boss.Stage==2,"Stage II "+district);
+                Time.timeScale = 0;
+                var action = boss.ActionLabel;
+                yield return new WaitForSecondsRealtime(.1f);
+                Assert.That(boss.ActionLabel,Is.EqualTo(action));
+                Assert.That(boss.Pending,Is.EqualTo(1));
+                Time.timeScale = 5;
+                yield return Until(()=>boss.Stage==3,"Stage III "+district);
+                if (district==0)
+                {
+                    Assert.That(Object.FindObjectsByType<CityShieldGuard>(FindObjectsSortMode.None).Length,Is.EqualTo(2));
+                    yield return Until(()=>boss.SpinDegrees>=1080);
+                    var guards=Object.FindObjectsByType<CityShieldGuard>(FindObjectsSortMode.None);
+                    Assert.That(guards.Length,Is.EqualTo(6));
+                    var guard=guards[0];
+                    Assert.That(Apply(guard.GetComponent<DamageReceiver>(),30),Is.False);
+                    Assert.That(guard.Shield,Is.Zero);
+                    Assert.That(Apply(guard.GetComponent<DamageReceiver>(),40),Is.True);
+                }
+                if (district==1)
+                {
+                    yield return Until(()=>boss.Pools==5);
+                    var body=screen.Player.GetComponent<Rigidbody2D>();
+                    // Keep the witness outside every other batch, even when the first four push against it.
+                    body.constraints=RigidbodyConstraints2D.FreezeAll;
+                    Park(body,boss.PatchCenter(0));
+                    yield return Until(()=>boss.Reinforcements==4);
+                    Assert.IsTrue(Object.FindObjectsByType<CityBossRat>(FindObjectsSortMode.None).All(r=>r.Aggressive));
+                    Park(body,screen.MapRooms[0].Center+new Vector2(6,0));
+                    yield return Until(()=>boss.Reinforcements==8);
+                    Park(body,screen.MapRooms[0].Center+new Vector2(-6,0));
+                    yield return Until(()=>boss.Pools==15 && boss.Reinforcements==12);
+                    var rats=Object.FindObjectsByType<CityBossRat>(FindObjectsSortMode.None);
+                    Assert.That(rats.Length,Is.EqualTo(12));
+                    Assert.That(rats.Count(r=>r.Batch==1),Is.EqualTo(4));
+                    Assert.That(rats.Count(r=>r.Batch!=0 && r.Aggressive),Is.Zero,"Only the direct hit may alert rats before stepping into the second batch");
+                    Kill(rats.First(r=>r.Batch==1));
+                    Assert.That(rats.Count(r=>r.Batch==1 && !r.IsDead),Is.EqualTo(3));
+                    yield return new WaitForSeconds(.65f);
+                    var point=boss.PatchCenter(5);
+                    Park(screen.Player.GetComponent<Rigidbody2D>(),point);
+                    yield return new WaitForFixedUpdate();
+                    yield return new WaitForFixedUpdate();
+                    Assert.That(rats.Count(r=>r.Batch==1 && r.Aggressive && !r.IsDead),Is.EqualTo(3));
+                    Assert.That(rats.Count(r=>r.Batch==2 && r.Aggressive),Is.Zero);
+                }
+                if (district==2)
+                {
+                    yield return Until(()=>boss.Flocks==2);
+                    Assert.That(boss.RocketCount,Is.EqualTo(10));
+                    yield return new WaitForSeconds(5);
+                    Assert.That(boss.Flocks,Is.EqualTo(2));
+                }
+                if (district==3)
+                {
+                    yield return Until(()=>boss.CoreOpen);
+                    Debug.Log($"CITY flood coverage {boss.Coverage:P1}");
+                    Assert.That(boss.Coverage,Is.InRange(.55f,.80f));
+                    Assert.That(boss.Pools,Is.InRange(1,32));
+                    Assert.That(boss.AdjustDamage(new DamagePacket(-1,100)),Is.EqualTo(150));
+                    yield return Until(()=>!boss.CoreOpen);
+                    Assert.That(boss.AdjustDamage(new DamagePacket(-1,100)),Is.EqualTo(100));
+                    yield return Until(()=>boss.CoreOpen,"Absorption did not expose core");
+                    Assert.That(boss.VineCount,Is.Zero);
+                    Assert.That(boss.Pools,Is.Zero);
+                    Assert.That(hp.Health,Is.EqualTo(150));
+                }
+                Apply(hp,999);
+                Assert.That(boss.Pending,Is.Zero);
+                Assert.That(boss.Pools,Is.Zero);
+                Time.timeScale=1;
+                yield return null;
+                if (run.Phase==RunPhase.InArena) screen.Leave();
+                yield return Until(()=>run.Phase==RunPhase.Home);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator CityMarketBoss_CrossingBothThresholdsCreatesHazardsAndDeathClearsThem()
         {
             yield return StartMap();
@@ -1727,8 +2020,8 @@ namespace Game.Tests
             boss.transform.position = arena + Vector2.up * 4;
             boss.Initialize(Object.FindFirstObjectByType<TargetRegistry>(), hero);
             boss.gameObject.SetActive(true);
-            Assert.That(Apply(boss.GetComponent<DamageReceiver>(), 250), Is.True);
-            yield return Until(() => GameObject.Find("Тухлая рыба") != null, "Fish phase did not follow the ice volleys.");
+            Assert.That(Apply(boss.GetComponent<DamageReceiver>(), 450), Is.True);
+            yield return Until(() => GameObject.Find("Тухлая рыба") != null && boss.Reinforcements==4, "Fish phase did not follow the ice volleys.");
             Assert.That(Object.FindObjectsByType<CityBossRat>(FindObjectsSortMode.None).Length, Is.InRange(1, 4));
             Assert.That(Apply(boss.GetComponent<DamageReceiver>(), 999), Is.True);
             yield return null;

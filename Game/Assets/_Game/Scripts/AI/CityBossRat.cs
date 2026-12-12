@@ -8,6 +8,7 @@ namespace Game.AI
     {
         private Vector2 food;
         private float biteCooldown;
+        internal int Batch { get; set; } = -1;
         internal bool Aggressive { get; set; }
         internal bool CanPoison { get; set; }
         public override string EnemyTypeId => "city_boss_rat";
@@ -36,6 +37,7 @@ namespace Game.AI
 
         protected override void Tick(float dt)
         {
+            if (Batch >= 0) Skin.color = Aggressive ? Color.red : CityHeavyBoss.BatchTint(Batch,1);
             if (!Aggressive)
             {
                 if ((food - Body.position).sqrMagnitude > .45f) Approach(food, 4.1f * dt, dt);

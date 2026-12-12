@@ -196,33 +196,37 @@ namespace Game.StreetMap
 
         internal static void DressTraderRoom(Stage5PreviewController view, Vector2 center, int district, bool dealer)
         {
-            if (district == 0) return;
-            WorldSign(view, center + Vector2.up * 4.2f, district == 1
-                ? dealer ? "Холодильная камера" : "Подсобная" : dealer ? "Столовая" : "Тренажёрный зал");
-            for (int side = -1; side <= 1; side += 2)
+            string title = district switch
             {
-                Vector2 wing = center + Vector2.right * (side * 4.0f);
-                if (district == 1)
-                {
-                    for (int row = -1; row <= 1; ++row)
-                    {
-                        Vector2 item = wing + Vector2.up * (row * 1.62f);
-                        view.Tile(dealer ? "Крюк холодильника" : "Полка подсобки", item, new Vector2(1.28f,.30f),
-                            dealer ? new Color(.53f,.65f,.68f) : new Color(.46f,.42f,.34f), 1);
-                        view.Tile(dealer ? "Подвес охлаждённых туш" : "Упаковка подсобки",
-                            item - Vector2.up * .32f, new Vector2(.48f,.55f),
-                            dealer ? new Color(.64f,.37f,.36f) : new Color(.61f,.50f,.34f), 1);
-                    }
-                }
-                else
-                {
-                    var station = wing + Vector2.up * 1.0f;
-                    view.Tile(dealer ? "Стол столовой" : "Тренажёр", station, new Vector2(1.46f,2.3f),
-                        dealer ? new Color(.60f,.49f,.35f) : new Color(.30f,.35f,.44f), 1);
-                    view.Tile(dealer ? "Стулья столовой" : "Скамья тренажёрного зала", station - Vector2.up * 1.35f,
-                        new Vector2(1f,.45f), dealer ? new Color(.55f,.61f,.43f) : new Color(.74f,.45f,.21f), 1);
-                }
+                0 => dealer ? "Квартира" : "Мастерская в переулке",
+                1 => dealer ? "Холодильная камера" : "Подсобная",
+                _ => dealer ? "Столовая" : "Тренажёрный зал"
+            };
+            WorldSign(view,center+Vector2.up*4.2f,title);
+            for (int row=-4;row<=4;row++)
+            {
+                view.Tile("Шов пола",center+Vector2.up*row,new Vector2(11.45f,.045f),new Color(.06f,.08f,.1f,.45f),-2);
+                for (int x=-5;x<=5;x+=2)
+                    view.Tile("Стык",center+new Vector2(x+(row&1),row+.5f),new Vector2(.045f,1),new Color(.08f,.10f,.12f,.4f),-2);
             }
+            var type = district switch
+            {
+                0 => dealer ? CityProp.Kind.Chair : CityProp.Kind.Workbench,
+                1 => dealer ? CityProp.Kind.Meat : CityProp.Kind.Boxes,
+                _ => dealer ? CityProp.Kind.Table : CityProp.Kind.Treadmill
+            };
+            for (int side=-1;side<=1;side+=2)
+            {
+                var wing=center+new Vector2(side*4,0);
+                for (int i=0;i<2;i++)
+                    CityProp.Put(view.transform,type,wing+Vector2.up*(2.25f-i*3.4f),
+                        district==1 && dealer ? new Vector2(1.2f,2.3f) : new Vector2(2,1.65f));
+                view.Tile("Светильник",wing+Vector2.up*4,new Vector2(1.75f,.15f),
+                    district==1 ? new Color(.69f,.88f,1) : new Color(1,.79f,.44f),2);
+                if (district==2 && !dealer)
+                    CityProp.Put(view.transform,CityProp.Kind.Chair,wing+Vector2.down*3,new Vector2(1.1f,.85f));
+            }
+            if (!dealer) CityProp.Put(view.transform,CityProp.Kind.Workbench,center+Vector2.up*1.35f,new Vector2(2.7f,1.1f));
         }
 
         private static void WorldSign(Stage5PreviewController view, Vector2 position, string label) =>

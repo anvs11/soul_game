@@ -60,12 +60,16 @@ namespace Game.Input
             // Read the physical shortcut here as well as the configured action. UI focus
             // and another bound device must not hide a keyboard press.
             bool tabDown = Keyboard.current?.tabKey.isPressed == true;
-            bool tabPressed = tabDown && !tabHeld;
+            bool tabPressed = !tabHeld && (tabDown || Keyboard.current?.tabKey.wasPressedThisFrame == true);
             tabHeld = tabDown;
             bool openBackpack = (npcEnabled || backpackShortcut) && sampledFrame != inputResetFrame &&
                 backpack?.WasPressedThisFrame() == true;
             bool npcPressed = npcEnabled && !openBackpack && sampledFrame != inputResetFrame &&
                 (tabPressed || npc?.WasPressedThisFrame() == true || (passage && attack.WasPressedThisFrame()));
+            #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (tabPressed || npcPressed)
+                Debug.Log($"CITY input frame={sampledFrame} map={map.name} focus={focused} Tab={tabPressed} npc={npcEnabled} visit={visitingNpc} dialog={npcDialog} passage={passage} sent={npcPressed}");
+#endif
             bool canAttack = !visitingNpc && !npcDialog && !npcPressed && !passage && !openBackpack;
             command = new PlayerCommand(npcDialog ? Vector2.zero : move.ReadValue<Vector2>(), canAttack && attack.IsPressed(),
                 !npcDialog && !npcPressed && !openBackpack && switchWeapon.WasPressedThisFrame(),

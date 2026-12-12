@@ -7,7 +7,7 @@ namespace Game.AI
 {
     public sealed partial class CityHeavyBoss
     {
-        private enum Phase { Chase, Windup, Roll, StreetBurst, IceVolley, FishVolley, Equip, Minigun, Reload, Rockets, Crows }
+        private enum Phase { Chase, Windup, Roll, StreetBurst, Spin, PoliceReload, VineWindup, Surge, Flood, Core, Absorb, Ring, AcidRoll, IceVolley, FishVolley, Equip, Minigun, Reload, Rockets, Crows }
 
         private sealed class GroundEffect
         {
@@ -16,7 +16,8 @@ namespace Game.AI
             public SpriteRenderer Payload;
             public Vector2 Origin;
             public float Start, Delay, Lifetime, Radius;
-            public bool Poison;
+            public bool Poison, Acid;
+            public int Batch;
         }
 
         private readonly List<GroundEffect> ground = new();
@@ -25,8 +26,41 @@ namespace Game.AI
         private Phase phase;
         private Vector2 arenaCenter, aim, crowOrigin;
         private float clock, actionAt, shotAt, frostAt, nextGroundHit;
-        private int milestones, sequence, strikes;
-        private bool contacted, ratsAggressive;
+        private int milestones, sequence, strikes, ratsCalled;
+        private bool contacted;
+        private readonly bool[] alerts = new bool[3];
+        private float transitionAt;
+        internal int Stage => milestones + 1;
+        internal int District => district;
+        internal Vector2 PatchCenter(int index) => ground[index].Center;
+        internal int Pending => IsDead ? 0 : Mathf.Max(0, (GetComponent<DamageReceiver>().Health <= CityBossTuning.Third ? 2 :
+            GetComponent<DamageReceiver>().Health <= CityBossTuning.Second ? 1 : 0) - milestones);
+        internal string ActionLabel => phase switch
+        {
+            Phase.Chase => clock < actionAt ? "Передышка" : "Поиск позиции",
+            Phase.Windup => district == 0 ? "Разгон" : district == 2 ? "Замах" : strikes == 2 ? "Выпад" : "Оборот",
+            Phase.Roll or Phase.AcidRoll => "Кувырок",
+            Phase.Spin => "Вращение",
+            Phase.StreetBurst => "Парная очередь",
+            Phase.PoliceReload or Phase.Reload => "Перезарядка",
+            Phase.IceVolley => "Ледяные колья",
+            Phase.FishVolley => "Бросок рыбы",
+            Phase.Equip => "К вертолёту",
+            Phase.Minigun => "Миниган",
+            Phase.Rockets => "Ракеты",
+            Phase.Crows => "Налёт воронов",
+            Phase.VineWindup => "Лозы",
+            Phase.Surge => "Ускоренные броски",
+            Phase.Flood => "Кислотный залп",
+            Phase.Core => "Ядро ×1,5",
+            Phase.Absorb => "Поглощение",
+            _ => "Волна"
+        };
+        private void FinishSpecial(float recovery)
+        {
+            transitionAt = clock + CityBossTuning.TransitionGap;
+            Switch(Phase.Chase, recovery);
+        }
         private SpriteRenderer cue, frost, equipment, heldMelee;
         private DamageReceiver bossHealth;
         private Color baseColor;
@@ -44,12 +78,14 @@ namespace Game.AI
                 }
             }
             clock += dt;
-            ShowHeldMelee();
-            TickGround();
+            if (district != 3) ShowHeldMelee();
+            if (district == 3) TickVines();
+            if (phase != Phase.Absorb) TickGround();
             if (district == 1 && milestones > 0) TickFrost();
             if (phase == Phase.Chase)
             {
-                if (BeginMilestone()) return;
+                if (Pending > 0 && (clock < transitionAt || BeginMilestone())) return;
+                if (district == 3) { AcidChase(dt); return; }
                 float radius = district == 0 ? 8 : district == 1 ? 2.4f : 3.25f;
                 if (ToHero.sqrMagnitude > radius * radius || CoverBlocksHero)
                 {
@@ -59,9 +95,7 @@ namespace Game.AI
                     return;
                 }
                 if (clock < actionAt) return;
-                aim = FacingHero();
-                Warn(Body.position, district == 0 ? 1 : radius);
-                Switch(Phase.Windup, district == 2 ? .85f : .45f);
+                PrepareAttack();
                 return;
             }
             switch (phase)
@@ -70,20 +104,9 @@ namespace Game.AI
                     if (clock >= actionAt) ResolveWindup();
                     break;
                 case Phase.Roll:
-                    if (!contacted && HeroWithin(Body.position, 1.15f)) { contacted = true; HurtHero(16); }
-                    if (clock >= actionAt || Travel(aim, 9.5f * dt, dt) <= .005f)
-                    {
-                        sequence = 0;
-                        Switch(Phase.StreetBurst);
-                    }
-                    break;
-                case Phase.StreetBurst:
-                    if (clock < actionAt) break;
-                    Shoot(FacingHero(), -8, 8, 11);
-                    Shoot(FacingHero(), 8, 8, 11);
-                    if (++sequence == 3) Switch(Phase.Chase, .8f);
-                    else actionAt += .24f;
-                    break;
+                case Phase.Spin:
+                case Phase.PoliceReload:
+                case Phase.StreetBurst: PoliceCycle(dt); break;
                 case Phase.IceVolley: IceVolley(); break;
                 case Phase.FishVolley: FishVolley(); break;
                 case Phase.Equip: Equip(dt); break;
@@ -93,23 +116,42 @@ namespace Game.AI
                     break;
                 case Phase.Rockets: Rockets(); break;
                 case Phase.Crows: FlyCrows(); break;
+                default: AcidCycle(dt); break;
             }
+        }
+
+        private void PrepareAttack()
+        {
+            aim = FacingHero();
+            Warn(Body.position, district == 2 ? 3.25f : 2.5f);
+            cue.sprite = CityActorArt.Sweep(district == 2);
+            cue.transform.rotation = Quaternion.Euler(0,0,Vector2.SignedAngle(Vector2.right,aim));
+            if (district == 0 || (district == 1 && strikes == 2))
+            {
+                float width = district == 0 ? .83f : .4f;
+                float length = WallDistance(Body.position, aim, district == 0 ? CityBossTuning.PoliceRoll : 4, width);
+                cue.sprite = CityActorArt.Solid;
+                ShowMarker(cue, Body.position + aim * length/2, new Vector2(length,width*2), new Color(1,.6f,.2f,.45f));
+            }
+            Switch(Phase.Windup, district == 0 ? .7f : district == 2 ? .85f : .45f);
         }
 
         private void ShowHeldMelee()
         {
-            if (district == 0) return;
+            if (district == 0) { DrawGuns(); return; }
             heldMelee ??= CreateMarker(district == 1 ? "Замороженный марлин" : "Лопасть вертолёта", Color.white);
             heldMelee.sprite = district == 1 ? CityActorArt.Marlin : CityActorArt.Blade;
             heldMelee.sortingOrder = Skin.sortingOrder + 1;
             bool usingHeavyWeapon = phase is Phase.Equip or Phase.Minigun or Phase.Reload or Phase.Rockets;
-            if (usingHeavyWeapon) { heldMelee.enabled = false; return; }
-            Vector2 heading = FacingHero();
+            if (usingHeavyWeapon) { heldMelee.enabled = false; DrawHeavy(); return; }
+            Vector2 heading = phase == Phase.Windup ? aim : FacingHero();
             float angle = Mathf.Atan2(heading.y, heading.x) * Mathf.Rad2Deg;
             if (phase == Phase.Windup)
-                angle += (district == 1 && strikes == 2 ? 0 : Mathf.Clamp01((actionAt - clock) / .45f) * 360);
+                angle += district == 2 ? 90 - 180 * Mathf.Clamp01((actionAt-clock)/.85f) :
+                    strikes == 2 ? 0 : Mathf.Clamp01((actionAt-clock)/.45f)*360;
+            heading = Quaternion.Euler(0,0,angle)*Vector2.right;
             heldMelee.transform.rotation = Quaternion.Euler(0, 0, angle);
-            ShowMarker(heldMelee, Body.position + heading * .62f, Vector2.one * (district == 2 ? 2 : 1.65f), Color.white);
+            ShowMarker(heldMelee, Body.position + heading * (district == 2 ? 1.65f : 1.3f), Vector2.one * (district == 2 ? 3.2f : 2.4f), Color.white);
         }
 
         private void ResolveWindup()
@@ -118,12 +160,13 @@ namespace Game.AI
             if (district == 0)
             {
                 contacted = false;
-                Switch(Phase.Roll, .62f);
+                if (Stage == 2) Summon(2);
+                Switch(Phase.Roll, .65f);
                 return;
             }
             if (district == 2)
             {
-                if (HeroWithin(Body.position, 3.25f)) HurtHero(20);
+                if (Vector2.Dot(aim, ToHero) >= 0 && HeroWithin(Body.position, 3.25f)) HurtHero(20);
                 Switch(Phase.Chase, .9f);
                 return;
             }
@@ -134,16 +177,17 @@ namespace Game.AI
             }
             else if (HeroWithin(Body.position, 2.5f)) HurtHero(12);
             strikes = (strikes + 1) % 3;
-            Switch(Phase.Chase, strikes == 0 ? .8f : .25f);
+            if (strikes == 0) Switch(Phase.Chase, .8f);
+            else PrepareAttack();
         }
 
         private bool BeginMilestone()
         {
-            if (district == 0 || milestones == 2 ||
-                bossHealth.Health > bossHealth.MaxHealth * (2 - milestones) / 3f) return false;
             milestones++;
             sequence = 0;
-            if (district == 2) Switch(Phase.Equip, 3.5f);
+            if (district == 0) PrepareAttack();
+            else if (district == 3) StartVines();
+            else if (district == 2) Switch(Phase.Equip, 6f);
             else
             {
                 if (milestones == 1) frostAt = clock + 5;
@@ -158,21 +202,18 @@ namespace Game.AI
             if (clock < actionAt) return;
             cue.enabled = false;
             for (int i = 0; i < 12; i++) Shoot(Vector2.right, i * 30 + sequence * 10, 9, 8);
-            if (++sequence == 3) Switch(Phase.Chase, .65f);
+            if (++sequence == 3) FinishSpecial(.65f);
             else actionAt += .5f;
         }
 
         private void TickFrost()
         {
             frost ??= CreateMarker("Ледяной круг", Color.cyan, true);
-            bool active = clock >= frostAt && clock < frostAt + 2;
             if (clock >= frostAt + 5) frostAt += 5;
+            bool active = clock >= frostAt && clock < frostAt + 2;
             frost.enabled = active;
-            if (!active) return;
-            PaintCircle(frost, Body.position, 5.5f, new Color(.30f,.75f,1f,.30f));
-            if (HeroWithin(Body.position, 5.5f))
-                HeroStatuses?.TryApply(new ActorStatusEffect(ActorId, "frost/" + Mathf.FloorToInt(clock * 10),
-                    ActorStatusKind.Slow, .16f, slowMultiplier: .72f));
+            HeroMotor.FrostSpeed = active && HeroWithin(Body.position, CityBossTuning.FrostRadius) ? CityBossTuning.Frost : 1;
+            if (active) PaintCircle(frost, Body.position, CityBossTuning.FrostRadius, new Color(.30f,.75f,1f,.30f));
         }
 
         private void FishVolley()
@@ -182,21 +223,26 @@ namespace Game.AI
             Vector2 target = HeroPosition;
             for (int i = 0; i < 5; i++)
                 PlaceGround(target + (Vector2)(Quaternion.Euler(0, 0, i * 72 + sequence * 15) * Vector2.right) * 2.6f,
-                    1.5f, .52f, float.PositiveInfinity, true);
-            int spawned = 0;
-            for (int slot = 0; slot < 12 && spawned < 4; slot++)
+                    CityBossTuning.FishRadius, .52f, float.PositiveInfinity, true);
+            if (++sequence == 3) FinishSpecial(.45f);
+            else actionAt += 5;
+        }
+
+        private void CallRats(int batch)
+        {
+            // Damage at landing is evaluated before the first rat of this batch is registered.
+            for (int slot = 0; slot < 32 && ratsCalled < 4*(batch+1); slot++)
             {
-                var start = arenaCenter + new Vector2((slot % 6 - 2.5f) * 3.2f, slot < 6 ? -8 : 8);
-                if (!IsFree(start, .35f)) continue;
-                var rat = CityBossRat.Create(transform.parent, start, ground[ground.Count - 5 + spawned].Center);
+                var start = arenaCenter + new Vector2((slot % 8 - 3.5f)*3, (slot/8%2==0 ? -1 : 1)*(10-slot/16*2));
+                if (!IsFree(start,.35f)) continue;
+                var rat = CityBossRat.Create(transform.parent,start,ground[batch*5+ratsCalled%4].Center);
                 BindSummonedEnemy(rat);
-                rat.Aggressive = ratsAggressive;
+                rat.Batch=batch;
+                rat.Aggressive=alerts[batch];
                 rat.gameObject.SetActive(true);
                 rats.Add(rat);
-                spawned++;
+                ratsCalled++;
             }
-            if (++sequence == 3) Switch(Phase.Chase, .45f);
-            else actionAt += 5;
         }
 
         private void Equip(float dt)
@@ -208,6 +254,7 @@ namespace Game.AI
                 return;
             }
             equipment ??= CreateMarker("Оружие с вертолёта", Color.gray);
+            equipment.sprite = CityActorArt.Solid;
             ShowMarker(equipment, Body.position, new Vector2(1.65f, .48f),
                 milestones == 1 ? new Color(.48f,.57f,.60f) : new Color(.79f,.54f,.26f));
             if (milestones == 1) StartMinigunBurst();
@@ -238,6 +285,7 @@ namespace Game.AI
         {
             if (clock < actionAt) return;
             Vector2 side = Vector2.Perpendicular(FacingHero()) * (sequence % 2 == 0 ? -.38f : .38f);
+            RocketCount++;
             PlaceGround(HeroPosition + side, 2, .65f, 2, false);
             sequence++;
             if (sequence == 10) BeginCrows();
@@ -247,13 +295,18 @@ namespace Game.AI
         private void BeginCrows()
         {
             equipment.enabled = false;
+            Flocks++;
+            foreach (var gun in guns) if (gun != null) gun.enabled = false;
             Skin.color = Color.Lerp(baseColor, new Color(.92f,.27f,.20f), .22f * milestones);
             crowOrigin = arenaCenter + Vector2.up * 8;
             aim = (HeroPosition - crowOrigin).normalized;
             if (aim == Vector2.zero) aim = Vector2.down;
             contacted = false;
             Warn(HeroPosition, 2);
-            Switch(Phase.Crows, .85f);
+            cue.sprite = CityActorArt.Solid;
+            cue.transform.rotation = Quaternion.Euler(0,0,Vector2.SignedAngle(Vector2.right,aim));
+            ShowMarker(cue,crowOrigin+aim*13.5f,new Vector2(27,5.44f),new Color(.97f,.61f,.22f,.24f));
+            Switch(Phase.Crows, 1.65f);
         }
 
         private void FlyCrows()
@@ -263,7 +316,7 @@ namespace Game.AI
             {
                 cue.enabled = false;
                 ShowCrowsAtWire();
-                Switch(Phase.Chase, .35f);
+                FinishSpecial(.35f);
                 return;
             }
             if (flight >= 0) cue.enabled = false;
@@ -289,16 +342,17 @@ namespace Game.AI
             }
         }
 
-        private void PlaceGround(Vector2 target, float radius, float delay, float lifetime, bool poison)
+        private void PlaceGround(Vector2 target, float radius, float delay, float lifetime, bool poison, bool acid = false)
         {
             Vector2 delta = target - Body.position;
-            Vector2 landing = Body.position + delta.normalized * WallDistance(Body.position, delta.normalized, delta.magnitude, .15f);
-            var marker = CreateArenaMarker(poison ? "Тухлая рыба" : "Ракетный удар", true);
+            Vector2 landing = acid ? target : Body.position + delta.normalized * WallDistance(Body.position, delta.normalized, delta.magnitude, .15f);
+            var marker = CreateArenaMarker(acid ? "Кислота" : poison ? "Тухлая рыба" : "Ракетный удар", true);
             PaintCircle(marker, landing, radius, new Color(1f,.67f,.2f,.34f));
-            var payload = CreateArenaMarker(poison ? "Рыба в полёте" : "Ракета в полёте", false);
+            var payload = CreateArenaMarker(acid ? "Сгусток" : poison ? "Рыба в полёте" : "Ракета в полёте", false);
+            payload.sprite = poison ? CityActorArt.Marlin : acid ? CityActorArt.Sweep(false) : CityActorArt.Solid;
             ground.Add(new GroundEffect { Center = landing, Marker = marker, Delay = clock + delay,
                 Origin = Body.position, Start = clock, Payload = payload,
-                Lifetime = lifetime, Radius = radius, Poison = poison });
+                Lifetime = lifetime, Radius = radius, Poison = poison, Acid = acid, Batch = sequence });
         }
 
         private SpriteRenderer CreateArenaMarker(string label, bool circular)
@@ -322,8 +376,8 @@ namespace Game.AI
                 if (clock < effect.Delay)
                 {
                     float progress = Mathf.InverseLerp(effect.Start, effect.Delay, clock);
-                    ShowMarker(effect.Payload, Vector2.Lerp(effect.Origin, effect.Center, progress),
-                        new Vector2(.48f, .27f), effect.Poison ? new Color(.83f,.92f,.33f) : new Color(1f,.55f,.13f));
+                    ShowMarker(effect.Payload, Vector2.Lerp(effect.Origin, effect.Center, progress) + Vector2.up * (5*progress*(1-progress)),
+                        new Vector2(.48f, .27f), effect.Poison ? BatchTint(effect.Batch,1) : effect.Acid ? Color.green : new Color(1f,.55f,.13f));
                     continue;
                 }
                 if (effect.Payload != null)
@@ -331,22 +385,32 @@ namespace Game.AI
                     Destroy(effect.Payload.gameObject);
                     effect.Payload = null;
                 }
-                effect.Marker.color = effect.Poison ? new Color(.50f,.81f,.23f,.40f) : new Color(.96f,.32f,.11f,.48f);
+                effect.Marker.color = effect.Acid ? new Color(.34f,.90f,.14f,.5f) : effect.Poison ? BatchTint(effect.Batch,.48f) : new Color(.96f,.32f,.11f,.48f);
                 if (HeroWithin(effect.Center, effect.Radius))
                 {
-                    if (effect.Poison && !ratsAggressive)
+                    if (effect.Acid) SlowAcid();
+                    if (effect.Poison && !alerts[effect.Batch])
                     {
-                        ratsAggressive = true;
-                        foreach (var rat in rats) if (rat != null) rat.Aggressive = true;
+                        alerts[effect.Batch] = true;
+                        foreach (var rat in rats) if (rat != null && !rat.IsDead && rat.Batch == effect.Batch) rat.Aggressive = true;
                     }
                     if (clock >= nextGroundHit)
                     {
-                        HurtHero(effect.Poison ? 3 : 7);
-                        nextGroundHit = clock + .5f;
+                        HurtHero(effect.Acid ? CityBossTuning.AcidDamage : effect.Poison ? 3 : 7);
+                        nextGroundHit = clock + CityBossTuning.TickPeriod;
                     }
                 }
             }
+            if (district==1 && ratsCalled/4*5<ground.Count && ground[ratsCalled/4*5].Delay<=clock)
+                CallRats(ratsCalled/4);
         }
+
+        internal static Color BatchTint(int batch, float alpha) => batch switch
+        {
+            0 => new Color(.68f,.9f,.22f,alpha),
+            1 => new Color(.21f,.9f,.74f,alpha),
+            _ => new Color(.87f,.49f,.95f,alpha)
+        };
 
         private void Shoot(Vector2 direction, float angle, float damage, float speed)
         {
@@ -362,6 +426,7 @@ namespace Game.AI
         private void Warn(Vector2 position, float radius)
         {
             cue ??= CreateMarker("Подготовка атаки", Color.yellow, true);
+            cue.sprite = CityActorArt.Sweep(false);
             PaintCircle(cue, position, radius, new Color(1f,.66f,.18f,.42f));
             SignalWarning();
         }
@@ -371,7 +436,7 @@ namespace Game.AI
 
         private void ClearDistrictEffects()
         {
-            if (frost != null) frost.enabled = false;
+            if (frost != null) { frost.enabled = false; if (HeroMotor != null) HeroMotor.FrostSpeed = 1; }
             if (cue != null) cue.enabled = false;
             if (equipment != null) equipment.enabled = false;
             if (heldMelee != null) heldMelee.enabled = false;

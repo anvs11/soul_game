@@ -28,6 +28,11 @@ namespace Game.StreetMap
         internal CityLayoutVariant Layout { get; private set; }
         private IReadOnlyList<StreetMapLayout.Room> practiceRooms;
         private DamageReceiver practiceBossHealth;
+        private CityHeavyBoss cityBoss;
+        private void LateUpdate()
+        {
+            if (cityBoss != null && hud != null) hud.BossBar(cityBoss,practiceRooms != null);
+        }
         internal IReadOnlyList<StreetMapLayout.Room> MapRooms => ranchStage != null
             ? RanchLayout.Rooms : practiceRooms ?? Layout?.Rooms ?? StreetMapLayout.Rooms;
         internal IReadOnlyList<RectInt> MapCorridors => ranchStage != null
@@ -43,6 +48,7 @@ namespace Game.StreetMap
             : StreetMapLayout.CameraBounds);
         private int lastStatus=-1;
         public event Action<string,string> RoomCleared;
+        internal EncounterRoom CatalogRoom => run.FullCityRoute.MapAt(run.CitySegmentIndex).Rooms[1];
         public PlayerCombatFacade Player => player;
         public bool IsPaused { get; private set; }
         public string CurrentRoomId { get; private set; } = "entry";
@@ -150,12 +156,22 @@ namespace Game.StreetMap
                         gameObject.AddComponent<CityTutorial>().Initialize(this, value.CityRuntime, controls.SafeRoot);
                 }
             }
+            if (value.CurrentRequest.VisualPreview != CityVisualPreview.None &&
+                (value.IsInSewer ? value.CitySegmentIndex == 1 : value.CitySegmentIndex is 0 or 5 or 13))
+            {
+                Physics2D.SyncTransforms();
+                CityProp.Sample(this,value.IsInSewer ? 3 : CityRegionRoute.DistrictAt(value.CitySegmentIndex),value.CurrentRequest.Seed);
+            }
             if (EventSystem.current != null) EventSystem.current.sendNavigationEvents = false;
             player.Died += OnPlayerDied;
             player.PauseRequested += TogglePause;
             player.InteractRequested += TryExit;
             run.Changed += OnPhaseChanged;
             hud.Bind(player);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (value.CurrentRequest.IsFullCity || practiceRooms != null)
+                gameObject.AddComponent<CityCombatReport>().Bind(this,value,cityBoss);
+#endif
             string seed = value.CurrentRequest.FixedEncounter == null ? "Тестовый маршрут" : "Seed " + value.CurrentRequest.Seed;
             hud.SetHint(practiceRooms != null ? "Пистолет · 100 урона за попадание · Shift: кувырок · Esc: пауза" :
                 value.CurrentRequest.IsRanch ? "Ранчо · 5-1 · " + seed + " · E: подбор / выход" :
@@ -203,6 +219,7 @@ namespace Game.StreetMap
             Feedback = gameObject.AddComponent<CityFeedback>();
             Feedback.Bind(player);
             var boss = CityHeavyBoss.Create(transform, player.GetComponent<ProjectilePool>().Template, district, arena.Center);
+            cityBoss = boss;
             boss.EnableCoverNavigation();
             practiceBossHealth = boss.GetComponent<DamageReceiver>();
             practiceBossHealth.DamageApplied += UpdatePracticeBossHealth;
@@ -213,6 +230,7 @@ namespace Game.StreetMap
                 new[] { new SpawnPlan("practice/boss", EnemyTypes.HeavyBoss, spawn.PointId) }) });
             var room = new GameObject("Проверка босса").AddComponent<RoomController>();
             room.transform.SetParent(transform, false);
+            if (district == 3) DressSewerWater(encounter,sprite,false);
             room.Configure(runId, encounter, plan, player, registry, new MonoBehaviour[] { boss }, Array.Empty<DoorController>());
             room.Cleared += OnRoomCleared;
             Rooms = new[] { room };
@@ -349,6 +367,7 @@ namespace Game.StreetMap
                         ? CityHeavyBoss.Create(actorRoot.transform, player.GetComponent<ProjectilePool>().Template,
                             run.IsInSewer ? 3 : CityRegionRoute.DistrictAt(run.CitySegmentIndex), elite.Center)
                         : CreateEncounterActor(spawn.EnemyTypeId, prefabs, actorRoot.transform);
+                    if (actor is CityHeavyBoss heavy) cityBoss = heavy;
                     EnableCoverRouting(actor);
                     actor.name = spawn.SpawnId;
                     actors.Add(actor);
@@ -446,7 +465,7 @@ namespace Game.StreetMap
             if (EnemyTypes.IsDistrictEnemy(enemyType))
                 return CityDistrictEnemy.Create(enemyType, parent, player.GetComponent<ProjectilePool>().Template);
             var actor = prefabs.InstantiateActor(enemyType, parent);
-            if (run.CurrentRequest.UseCityLayoutVariants)
+            if (run.CurrentRequest.UseCityLayoutVariants || run.CurrentRequest.VisualPreview != CityVisualPreview.None)
             {
                 if (enemyType is EnemyTypes.Jumper or EnemyTypes.Shooter)
                     actor.GetComponent<DamageReceiver>().Configure(enemyType == EnemyTypes.Jumper ? 33 : 25.5f, 0, 0);
@@ -456,7 +475,9 @@ namespace Game.StreetMap
                     1 => new Color(.66f,.40f,.38f), 2 => new Color(.58f,.66f,.76f),
                     3 => new Color(.45f,.48f,.27f), _ => new Color(.72f,.55f,.39f)
                 };
-                actor.GetComponent<SpriteRenderer>().sprite = CityActorArt.Figure("ordinary_" + district, uniform);
+                var sprite = actor.GetComponent<SpriteRenderer>();
+                sprite.sprite = CityActorArt.Figure("ordinary_" + district + enemyType, uniform);
+                sprite.color = Color.white;
             }
             return actor;
         }
@@ -465,6 +486,7 @@ namespace Game.StreetMap
         {
             if (!run.CurrentRequest.UseCityLayoutVariants && !run.IsInSewer && run.CitySegmentIndex < 5) return;
             if (actor is EliteEnemy elite) elite.EnableCoverNavigation();
+            if (actor is CityDistrictEnemy local) { local.EnableSearch(); return; }
             var perception = actor.GetComponent<EnemyPerception>();
             if (perception == null && actor is SandboxEnemy)
                 perception = actor.gameObject.AddComponent<EnemyPerception>();
@@ -505,7 +527,12 @@ namespace Game.StreetMap
             foreach (var room in run.FullCityRoute.MapAt(segment).Rooms)
             {
                 if (room.RoomId == "entry") continue;
-                if (room.RoomId == "combat_a" && run.CurrentRequest.UseCityLayoutVariants && segment is 1 or 3)
+                if (segment==4 && room.RoomId=="elite")
+                {
+                    DressSewerWater(room,sprite,false);
+                    continue;
+                }
+                if (room.RoomId == "combat_a" && (run.CurrentRequest.UseCityLayoutVariants || run.CurrentRequest.VisualPreview == CityVisualPreview.Sewer) && segment is 1 or 3)
                 {
                     DressSewerWater(room, sprite, segment == 3);
                     continue;
@@ -557,8 +584,14 @@ namespace Game.StreetMap
                 water.AddComponent<BoxCollider2D>().size = sprite.bounds.size;
             }
 
-            void Bridge(Vector2 offset, Vector2 size) =>
-                Tile("Переход над водой", offset, size, new Color(.42f,.47f,.45f));
+            void Bridge(Vector2 offset, Vector2 size)
+            {
+                Tile("Переход над водой",offset,size,new Color(.51f,.57f,.55f));
+                for (int i=-2;i<=2;i++)
+                    Tile("Шов мостка",offset+(twin?Vector2.right:Vector2.up)*i*.2f,
+                        twin ? new Vector2(.04f,size.y) : new Vector2(size.x,.04f),new Color(.25f,.31f,.29f))
+                        .GetComponent<SpriteRenderer>().sortingOrder=-5;
+            }
 
             GameObject Tile(string label, Vector2 offset, Vector2 size, Color color)
             {
@@ -693,8 +726,7 @@ namespace Game.StreetMap
         {
             if (run.CurrentRequest.PracticeBossDistrict is int district)
             {
-                hud.SetEncounter($"{HomeScreen.PracticeBossNames[district]}\nБосс · {practiceBossHealth.Health:0}/{practiceBossHealth.MaxHealth:0} HP" +
-                    (Portal.IsOpen ? "\nК выходу · E" : ""));
+                hud.SetEncounter(Portal.IsOpen ? "Победа · К выходу · E" : $"Проверка · {district+1}-5");
                 return;
             }
             if (ranchStage != null)

@@ -26,6 +26,12 @@
   </main>
   <script>
     const canvas = document.getElementById("city");
+    // Keep unmodified gameplay Tab on the canvas. Shift+Tab still navigates out.
+    canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
+    canvas.addEventListener("keydown", event => {
+      if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey)
+        event.preventDefault();
+    });
     const loading = document.getElementById("loading");
     const progress = document.getElementById("progress");
     const notice = document.getElementById("notice");

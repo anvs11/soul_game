@@ -33,7 +33,7 @@ namespace Game.UI
         private RectTransform bossPracticePanel;
         internal static readonly string[] PracticeBossNames =
         {
-            "1-5 · Стрелок", "2-5 · Ледяной мясник", "3-5 · Босс с лопастью", "4-5 · Иловый затворник"
+            "1-5 · Полицейский", "2-5 · Ледяной мясник", "3-5 · Гигант на крыше", "4-5 · Иловый затворник"
         };
         public InputField FixedSeedInput { get; private set; }
         private RunOutcome? outcome;

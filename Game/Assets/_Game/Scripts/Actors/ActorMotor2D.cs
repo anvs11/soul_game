@@ -92,6 +92,7 @@ namespace Game.Actors
         private Vector2 knockDirection;
         private readonly System.Collections.Generic.List<RaycastHit2D> knockHits = new System.Collections.Generic.List<RaycastHit2D>();
         public bool IsKnockedBack => knockRemaining > 0;
+        internal float FrostSpeed { get; set; } = 1;
         public void BeginKnockback(Vector2 direction, float distance = 1f, float duration = .15f)
         {
             if (!CombatActive || Time.timeScale <= 0 || direction.sqrMagnitude < .0001f) return;
@@ -125,7 +126,7 @@ namespace Game.Actors
                 return;
             }
             body.linearVelocity = Permissions.CanMove
-                ? Vector2.ClampMagnitude(CurrentCommand.Move, 1f) * speed * statuses.MovementMultiplier * ProgressionMovementMultiplier
+                ? Vector2.ClampMagnitude(CurrentCommand.Move, 1f) * speed * FrostSpeed * statuses.MovementMultiplier * ProgressionMovementMultiplier
                 : Vector2.zero;
         }
 

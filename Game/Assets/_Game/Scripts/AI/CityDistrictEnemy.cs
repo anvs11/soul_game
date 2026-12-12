@@ -13,7 +13,14 @@ namespace Game.AI
         private bool ratReserved;
         private State state;
         private string type;
-        private float timer, travelLeft;
+        private float timer, travelLeft, lockedRange;
+        private EnemyPerception senses;
+        internal void EnableSearch()
+        {
+            senses = gameObject.AddComponent<EnemyPerception>();
+            senses.Configure(type == EnemyTypes.RatThrower ? 13 : 10,15,3,World);
+            senses.EnableCoverNavigation();
+        }
         private Vector2 aim, payloadPosition, payloadHeading;
         private int bounces, shots;
         private SpriteRenderer cue, payload, sweep, prop, trail;
@@ -105,6 +112,16 @@ namespace Game.AI
         protected override void Tick(float dt)
         {
             timer -= dt;
+            if (senses != null)
+            {
+                bool detected = senses.Tick(HeroMotor.transform,HeroMotor.GetComponent<DamageReceiver>(),dt);
+                if (state == State.Approach && (!detected || !senses.HasLineOfSight))
+                {
+                    if (detected && Vector2.Distance(senses.PursuitPosition,Body.position) > .3f)
+                        Approach(senses.PursuitPosition,2.15f*dt,dt);
+                    return;
+                }
+            }
             AnimateItem(dt);
             switch (state)
             {
@@ -119,7 +136,7 @@ namespace Game.AI
                     timer = TurnSeconds;
                     break;
                 case State.SecondSwing:
-                    if (timer > .05f && ToHero.sqrMagnitude > .0001f)
+                    if ((senses == null || senses.HasLineOfSight) && timer > .05f && ToHero.sqrMagnitude > .0001f)
                     {
                         float step = 180 * dt / .25f;
                         float turn = Mathf.Clamp(Vector2.SignedAngle(aim, ToHero), -step, step);
@@ -150,6 +167,7 @@ namespace Game.AI
                 if (rats.Count >= 2 || (RoomBudget != null && !RoomBudget.ReserveRat())) return;
                 ratReserved = true;
             }
+            lockedRange = ToHero.magnitude;
             aim = ToHero.sqrMagnitude > .0001f ? ToHero.normalized : Vector2.down;
             cue ??= CreateMarker("Подготовка атаки", Color.yellow);
             cue.sprite = CityActorArt.Solid;
@@ -169,7 +187,7 @@ namespace Game.AI
             {
                 case EnemyTypes.MarketButcher:
                 case EnemyTypes.Cleaner:
-                    travelLeft = Mathf.Clamp(ToHero.magnitude - .55f, .35f, 4.5f);
+                    travelLeft = Mathf.Clamp(lockedRange - .55f, .35f, 4.5f);
                     state = State.Dash;
                     break;
                 case EnemyTypes.Clerk:
@@ -183,7 +201,7 @@ namespace Game.AI
                     payload.sortingOrder = Skin.sortingOrder + 1;
                     payloadPosition = Body.position;
                     payloadHeading = aim;
-                    travelLeft = type == EnemyTypes.RatThrower ? Mathf.Min(ToHero.magnitude, 11) : 22;
+                    travelLeft = type == EnemyTypes.RatThrower ? Mathf.Min(lockedRange, 11) : 22;
                     bounces = 0;
                     state = State.Attack;
                     break;

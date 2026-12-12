@@ -29,6 +29,7 @@ namespace Game.Combat
         internal bool TorchReadyMode => sewerTorchAvailable && State.Selected && State.Magazine == 0 && State.ReserveAmmo == 0;
         internal void EnableSewerTorch() => sewerTorchAvailable = true;
         public event Action Changed;
+        internal static event Action<WeaponController,Vector2> Fired;
         public WeaponRuntimeState State => state ?? (state = new WeaponRuntimeState(definition));
         internal void EquipCityStarter() => EquipCityFirearm(CityFirearm.Pistol, true);
         internal void EquipCityFirearm(CityFirearm family, bool cityPistol, int? magazine = null, int? reserve = null)
@@ -111,7 +112,11 @@ namespace Game.Combat
                     firearm.ProjectileLifetime, firearm.ProjectileRadius, hitMask, identity.ActorId, identity.Faction,
                     new DamagePacket(identity.ActorId, CityBossPractice ? 100f : firearm.Damage * (critical ? 1.5f : 1f),
                         fireAmmo && !CityBossPractice ? DamageType.Fire : DamageType.Normal, attackId: ++attackId));
-                if (State.TryFire((IProjectileSpawner)projectileSpawner, in request)) cityShots++;
+                if (State.TryFire((IProjectileSpawner)projectileSpawner, in request))
+                {
+                    cityShots++;
+                    Fired?.Invoke(this,transform.position);
+                }
             }
             else if (permissions.CanAttack && command.AttackHeld && State.IsMelee)
             {

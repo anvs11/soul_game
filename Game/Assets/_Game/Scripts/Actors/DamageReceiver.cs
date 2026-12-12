@@ -24,6 +24,7 @@ namespace Game.Actors
         public float Armor => State.CurrentArmor;
         public float MaxArmor => State.MaxArmor;
         public bool IsDead => State.IsDead;
+        internal int LastSource { get; private set; }
         public bool CanReceiveHits => adjustment == null || adjustment.CanReceiveHits;
         public event Action<DamageResult> DamageApplied;
         internal static event Action<DamageReceiver> Hit;
@@ -67,6 +68,7 @@ namespace Game.Actors
             protectedUntil = Time.timeAsDouble + (packet.ProtectionSecondsOverride ?? protectionSeconds);
             if (packet.DamageType == DamageType.Fire && !result.Killed)
                 (GetComponent<CityBurn>() ?? gameObject.AddComponent<CityBurn>()).Ignite(packet.SourceActorId);
+            LastSource = packet.SourceActorId;
             DamageApplied?.Invoke(result);
             Hit?.Invoke(this);
             return result;

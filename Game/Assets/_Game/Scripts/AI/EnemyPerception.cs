@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Game.Actors;
+using Game.Combat;
 using UnityEngine;
 namespace Game.AI
 {
@@ -27,7 +28,7 @@ namespace Game.AI
         internal void EnableCoverNavigation()
         {
             coverRoute = new CoverNavigation(GetComponent<Rigidbody2D>());
-            state = new TargetAwareness(detectionRadius, lossRadius, Mathf.Max(memorySeconds, 6f));
+            state = new TargetAwareness(detectionRadius, lossRadius, 4.5f);
         }
 
         internal Vector2 Approach(Vector2 directHeading) =>
@@ -39,8 +40,23 @@ namespace Game.AI
             detectionRadius = detection; lossRadius = loss; memorySeconds = memory; obstructionMask = mask;
             state = validated; ResetMemory();
         }
-        private void OnEnable() => ResetMemory();
-        private void OnDisable() => ResetMemory();
+        private Vector2 lastKnown, searchHeading;
+        private void OnEnable() { ResetMemory(); WeaponController.Fired += Hear; }
+        private void OnDisable() { WeaponController.Fired -= Hear; ResetMemory(); }
+
+        internal void Hear(WeaponController sender, Vector2 position)
+        {
+            if (coverRoute == null || sender == null || sender.transform != target || !TargetAvailable ||
+                Vector2.Distance(position,transform.position)>9) return;
+            State.Observe(0,true,true,0);
+            Remember(position);
+        }
+
+        private void Remember(Vector2 point)
+        {
+            lastKnown = PursuitPosition = point;
+            searchHeading = (point-(Vector2)transform.position).normalized;
+        }
         public void ResetMemory()
         {
             state?.Reset(); target = null; targetHealth = null;
@@ -54,8 +70,11 @@ namespace Game.AI
             if (!TargetAvailable) { ResetMemory(); return false; }
             Vector2 offset = (Vector2)target.position - (Vector2)transform.position;
             HasLineOfSight = offset.sqrMagnitude <= lossRadius * lossRadius && Visible(offset);
-            bool tracked = State.Observe(offset.sqrMagnitude, HasLineOfSight, true, scaledDelta);
-            if (tracked && (HasLineOfSight || coverRoute != null)) PursuitPosition = target.position;
+            bool tracked = State.Observe(!HasLineOfSight && coverRoute != null ? 0 : offset.sqrMagnitude,
+                HasLineOfSight,true,scaledDelta);
+            if (tracked && HasLineOfSight) Remember(target.position);
+            else if (tracked && coverRoute != null && SecondsWithoutSight >= 3)
+                PursuitPosition = lastKnown + searchHeading * 1.8f;
             if (!tracked) PursuitPosition = default;
             return tracked;
         }
@@ -68,6 +87,8 @@ namespace Game.AI
             foreach (var hit in hits)
             {
                 if (hit.collider == null || hit.transform.IsChildOf(transform) || hit.transform.IsChildOf(target)) continue;
+                var prop = hit.collider.GetComponentInChildren<Game.StreetMap.CityProp>();
+                if (prop != null && !prop.BlocksSight) continue;
                 if (hit.collider.GetComponentInParent<ActorIdentity>() != null || hit.collider.GetComponentInParent<SandboxEnemy>() != null) continue;
                 return false;
             }

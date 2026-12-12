@@ -40,14 +40,15 @@ namespace Game.Actors
             if (!ValidDirection(direction) || direction.sqrMagnitude < .0001f) direction = Vector2.down;
             direction.Normalize();
             // A fully blocked request is rejected before changing any state/cooldown.
-            if (motor.AvailableDistance(direction, Speed * Time.fixedDeltaTime) <= .0001f) return false;
+            if (motor.AvailableDistance(direction, Speed * motor.FrostSpeed * Time.fixedDeltaTime) <= .0001f) return false;
             Direction = direction; remaining = Duration; CooldownRemaining = Cooldown;
             return true;
         }
         internal float Step(float deltaTime)
         {
             CooldownRemaining = Mathf.Max(0, CooldownRemaining - deltaTime);
-            float distance = Speed * Mathf.Min(deltaTime, remaining);
+            if (remaining <= 0) return 0;
+            float distance = Speed * motor.FrostSpeed * Mathf.Min(deltaTime, remaining);
             remaining = Mathf.Max(0, remaining - deltaTime);
             return distance;
         }

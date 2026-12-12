@@ -14,6 +14,14 @@ namespace Game.AI
             : new[] { "....ooo.....", "...ossso....", "...ossoo....", ".ooocccooo..", ".occcccffo..",
                 ".occccccco..", "..occcccco..", "...occcoo...", "...oo.oo....", "..ooo.ooo..." });
 
+        internal static Sprite Boss(int district,Color32 coat) => Get("boss_city_"+district,coat,district switch
+        {
+            0 => new[]{"...oooooo...","..occwwcco..","..oooooooo..","...osroso...","..oosffsoo..",".ocowwwocco.","occcofoccwco","osocofoccoso",".ooffffffoo.","..occoocco..","..ooo..ooo.."},
+            1 => new[]{"....oooo....","...owwwwo...","...osroso...","....osfo....","..oocwccoo..",".osowwrwoso.",".ooowrwwooo.","...ocrwco...","...offffo...","...oo..oo..."},
+            2 => new[]{"....oooo....","...ofssoo...","..oosrrsoo..",".offossoffo.","ofccffffccfo","ofcffscffcfo","osofccccfoso","ofooffffoofo",".ooccffccoo.","..offooffo..","..ooo..ooo.."},
+            _ => new[]{"..oc....co..",".oc.oooo.co.","occossssocco","occosrroccco",".occfffccco.","occcowwoccco","ofccowwoccfo",".ofccccccfo.","..ocoffoco..",".offo..offo.","..oo....oo.."}
+        });
+
         internal static Sprite Solid => Get("solid", Color.white, new[] { "c" });
         internal static Sprite Square => Area(false, false);
         internal static Sprite Sweep(bool half) => Area(true, half);
@@ -90,7 +98,7 @@ namespace Game.AI
         internal static Sprite Marlin => Get("marlin", new Color32(139, 205, 231, 255),
             new[] { "...oo..o....", ".ooocoooc...", "occcccccoooo", ".occccsco...", "..oooooooo.." });
 
-        private static Sprite Get(string id, Color32 clothing, string[] rows)
+        internal static Sprite Get(string id, Color32 clothing, string[] rows)
         {
             if (Sprites.TryGetValue(id, out var existing)) return existing;
             int width = rows[0].Length;
