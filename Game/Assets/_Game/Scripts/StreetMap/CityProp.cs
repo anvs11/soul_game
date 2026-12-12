@@ -84,6 +84,14 @@ namespace Game.StreetMap
                     var wall=CityFittings.Place(screen.transform,key,new Vector2(x+.5f,y+.5f),1,1,1);
                     if(district==3 && (x<b.xMin||x>=b.xMax) && key.StartsWith("Pipe"))
                         wall.transform.rotation=Quaternion.Euler(0,0,90);
+                    if(district==3 && key=="PipeRun" && y==b.yMax)
+                    {
+                        Vector2 valve=wall.transform.position;
+                        CityFittings.Place(screen.transform,"Seep",valve+Vector2.down,1.35f,.83f,-4);
+                        var mist=CityFittings.Place(screen.transform,"Steam",valve,1,1,2);
+                        var drop=CityFittings.Place(screen.transform,"Drop",valve,.32f,.32f,2);
+                        wall.gameObject.AddComponent<CityLeak>().Bind(drop,mist);
+                    }
                 }
             }
             if(district==3)
@@ -165,6 +173,9 @@ namespace Game.StreetMap
                     district is 0 or 3 ? new Vector2(.82f,.42f) : new Vector2(.74f,.67f));
                 if(district==2)
                 {
+                    string detail=i switch {0=>"Cabinet",1 or 3=>"Monitor",_=>"Overturned"};
+                    tile.face.sprite=CityFittings.Art(detail);
+                    tile.transform.localScale=i==0?new Vector3(1.48f,.78f,1):new Vector3(.91f,.86f,1);
                     tile.transform.rotation=Quaternion.Euler(0,0,i*71);
                     for(int sheet=0;sheet<(i%3)+1;sheet++)
                     {
@@ -174,8 +185,14 @@ namespace Game.StreetMap
                         paper.transform.rotation=Quaternion.Euler(0,0,45*sheet+i*13);
                     }
                 }
+                if(district==3 && i%2==0)
+                {
+                    CityFittings.Place(screen.transform,"Seep",pos,2,1.3f,-5);
+                    tile.face.sprite=CityFittings.Art("Coupling");
+                    tile.transform.rotation=Quaternion.Euler(0,0,i*43-18);
+                }
                 tile.face.sortingOrder=-4;
-                tile.face.color=new Color(.65f,.7f,.7f,.6f);
+                tile.face.color=district==2?new Color(.85f,.9f,.95f,.95f):new Color(.65f,.7f,.7f,.72f);
             }
         }
 
@@ -201,7 +218,7 @@ namespace Game.StreetMap
             if (hero == null) return;
             bool behind = hero.position.y>foot && face.bounds.max.y+.45f>hero.position.y &&
                 Mathf.Abs(hero.position.x-transform.position.x)<face.bounds.extents.x+.4f;
-            face.sortingOrder = behind ? 4 : 2;
+            face.sortingOrder = behind ? 5 : 2;
             face.color = behind ? new Color(1,1,1,.62f) : Color.white;
         }
 
@@ -256,5 +273,26 @@ namespace Game.StreetMap
             }
         }
 #endif
+    }
+
+    internal sealed class CityLeak : MonoBehaviour
+    {
+        private SpriteRenderer drop,mist;
+        private Vector3 origin;
+        internal void Bind(SpriteRenderer drip,SpriteRenderer vapor)
+        {
+            drop=drip; mist=vapor; origin=transform.position;
+        }
+        private void Update()
+        {
+            float t=Time.time+origin.x*.37f;
+            float water=Mathf.Repeat(t,1.4f);
+            drop.enabled=water<.55f;
+            drop.transform.position=origin+Vector3.down*(.28f+2.35f*water*water);
+            float puff=Mathf.Repeat(t*.3f,1);
+            mist.transform.position=origin+new Vector3(.28f*Mathf.Sin(6*puff),.35f-puff,0);
+            mist.transform.localScale=Vector3.one*(.38f+1.6f*puff);
+            mist.color=new Color(1,1,1,Mathf.Sin(Mathf.PI*puff));
+        }
     }
 }

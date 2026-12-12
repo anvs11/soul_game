@@ -31,12 +31,18 @@ namespace Game.UI
             int steps=Mathf.Max(1,Mathf.Max(Mathf.Abs(dx),Mathf.Abs(dy)));
             for(int i=0;i<=steps;i++) Box(x+i*dx/steps,y+i*dy/steps,width,width,rgb);
         }
-        internal void Oval(int x,int y,int a,int b,int rgb)
+        internal void Oval(int x,int y,int a,int b,int rgb,byte alpha=255)
         {
             for(int j=-b;j<=b;j++)
             {
                 int r=Mathf.RoundToInt(a*Mathf.Sqrt(1f-j*j/(float)(b*b)));
-                Box(x-r,y+j,r*2+1,1,rgb);
+                if(alpha==255) Box(x-r,y+j,r*2+1,1,rgb);
+                else if(y+j>=0 && y+j<h)
+                {
+                    var c=Tint(rgb);
+                    c.a=alpha;
+                    for(int k=Mathf.Max(0,x-r);k<=Mathf.Min(w-1,x+r);k++) pixels[(y+j)*w+k]=c;
+                }
             }
         }
         internal void Glow(int x,int y,int radius,int rgb,float power)

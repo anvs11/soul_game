@@ -7,6 +7,7 @@ using Game.Progression;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.OnScreen;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace Game.UI
@@ -48,6 +49,7 @@ namespace Game.UI
         private long revision=-1;
         private string currentRoom;
         private bool held;
+        private GameObject touchPad;
         internal Vector2 Position => position;
         internal string CurrentRoom => currentRoom;
         internal string Nearby => nearest?.title;
@@ -115,6 +117,8 @@ namespace Game.UI
             var stick=handle.gameObject.AddComponent<OnScreenStick>();
             stick.controlPath="<Gamepad>/leftStick";
             stick.movementRange=48;
+            touchPad=pad.gameObject;
+            touchPad.SetActive(Application.isMobilePlatform || Touchscreen.current!=null);
         }
 
         private void Floor(int zone,int x,int y,int w,int h)
@@ -239,6 +243,12 @@ namespace Game.UI
 
         private void Update()
         {
+            if(!Application.isMobilePlatform)
+            {
+                if(Touchscreen.current?.primaryTouch.press.isPressed==true) touchPad.SetActive(true);
+                else if(Keyboard.current?.anyKey.wasPressedThisFrame==true || Mouse.current?.leftButton.wasPressedThisFrame==true)
+                    touchPad.SetActive(false);
+            }
             var cmd=input.ReadCommand();
             var dialog=Dialog();
             if(dialog!=null)
@@ -300,7 +310,7 @@ namespace Game.UI
             bool resting=t<restUntil;
             player.rectTransform.anchoredPosition=(resting?new Vector2(-10,9.5f):position+Vector2.up*.58f)*Unit;
             player.rectTransform.localRotation=Quaternion.Euler(0,0,resting?90:0);
-            cameraX=Mathf.Lerp(cameraX,Mathf.Clamp(position.x,-6,28),1-Mathf.Exp(-7*dt));
+            cameraX=Mathf.Lerp(cameraX,Mathf.Clamp(position.x,-6,24),1-Mathf.Exp(-7*dt));
             world.anchoredPosition=new Vector2(-Mathf.Round(cameraX*Unit),-7.55f*Unit);
             float best=2.05f;
             Station near=null;

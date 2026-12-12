@@ -15,6 +15,53 @@ namespace Game.StreetMap
             int[] packs={0xca5242,0xf5c354,0x6bb891,0x81b3d4,0xe68c47};
             switch(key)
             {
+                case "Monitor":
+                    p.Frame(12,2,16,5,steel);
+                    p.Frame(16,6,6,9,steel);
+                    p.Frame(1,10,34,24,0x444959,dark,steel);
+                    p.Frame(4,13,28,18,0x142436);
+                    p.Line(20,21,6,8,cold);
+                    p.Line(20,21,-12,4,steel);
+                    p.Line(20,21,-4,-7,cold);
+                    p.Line(15,23,-2,5,steel);
+                    p.Line(20,21,8,-3,steel);
+                    p.Box(27,11,3,1,gold);
+                    break;
+                case "Overturned":
+                    p.Frame(3,10,16,20,0x465876,dark,steel);
+                    p.Frame(10,6,14,9,0x3e4357,dark,steel);
+                    p.Line(18,9,9,9,steel,4);
+                    for(int i=-1;i<=1;i+=2)
+                    {
+                        p.Line(26,18,i*7,8,steel,2);
+                        p.Line(26,18,i*7,-8,steel,2);
+                        p.Oval(26+i*7,26,2,2,dark);
+                        p.Oval(26+i*7,10,2,2,dark);
+                    }
+                    break;
+                case "Seep":
+                    p.Oval(17,18,15,10,0x183635,175);
+                    p.Oval(12,11,9,6,0x36625d,175);
+                    p.Oval(20,19,14,8,0x376960,174);
+                    p.Box(6,15,8,1,0x6daaa1);
+                    p.Box(19,22,10,1,0x63968a);
+                    p.Box(29,12,4,2,0x53958a);
+                    break;
+                case "Drop":
+                    p.Oval(18,14,6,7,0x6dbdbf);
+                    p.Line(18,15,0,13,cold,2);
+                    break;
+                case "Steam":
+                    p.Oval(13,15,10,7,0xbde2dc,56);
+                    p.Oval(23,19,10,8,0xa6c8c4,74);
+                    p.Oval(15,25,9,7,0xe6eeda,64);
+                    break;
+                case "Coupling":
+                    p.Frame(2,8,29,15,steel,dark,cold);
+                    p.Frame(4,5,8,22,wood,dark,gold);
+                    p.Frame(24,5,8,22,wood,dark,gold);
+                    p.Oval(29,17,5,7,dark);
+                    break;
                 case "LampPool":
                     p.Oval(18,18,17,17,0x242020);
                     p.Glow(18,18,18,0xfffadc,1);

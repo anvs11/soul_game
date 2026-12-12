@@ -1204,7 +1204,7 @@ namespace Game.Tests
             Assert.That(run.CitySegmentId, Is.EqualTo("2-1"));
             Assert.That(Object.FindObjectsByType<TraderIdle>(FindObjectsSortMode.None)
                 .Any(npc=>npc.name=="Диллер" && npc.GetComponent<SpriteRenderer>().sprite==CityFigure.Draw(-4,0,0)),Is.True);
-            Assert.AreEqual("ХОЛОДИЛЬНИК",GameObject.Find("ХОЛОДИЛЬНИК · подпись").GetComponent<TextMesh>().text);
+            Assert.AreEqual("ХОЛОДИЛЬНАЯ КАМЕРА",GameObject.Find("ХОЛОДИЛЬНАЯ КАМЕРА · подпись").GetComponent<TextMesh>().text);
             Assert.That(GameObject.Find("Подсобная · подпись"), Is.Null);
             Assert.That(GameObject.Find("Entry"), Is.Not.Null);
             Assert.That(GameObject.Find("Тело водителя погрузчика"), Is.Not.Null);
@@ -1568,6 +1568,8 @@ namespace Game.Tests
             Assert.IsTrue(map.Player.GetComponent<SpriteRenderer>().forceRenderingOff);
             var body=map.Player.transform.Find("CITY Body");
             Assert.IsNotNull(body);
+            Assert.AreEqual(Vector3.one*1.25f,body.localScale);
+            Assert.NotNull(map.Player.transform.Find("CITY Shadow"));
             Assert.IsNull(body.GetComponent<Collider2D>());
             Assert.IsTrue(map.GetComponentsInChildren<SandboxEnemy>(true).Any(z=>z.GetComponent<CityCombatFigure>()!=null));
             var board=new GameObject("CITY art review");
@@ -1592,7 +1594,7 @@ namespace Game.Tests
             {
                 var pickup=new GameObject(kind.ToString(),typeof(SpriteRenderer),typeof(BoxCollider2D)).AddComponent<RoomPickup>();
                 pickup.transform.SetParent(board.transform);
-                pickup.transform.position=origin+new Vector2(((int)kind-1)*1.65f,-1.55f);
+                pickup.transform.position=origin+new Vector2(((int)kind-2)*1.65f,-1.55f);
                 var hitbox=pickup.GetComponent<BoxCollider2D>();
                 var initial=hitbox.bounds;
                 pickup.Configure(kind,5);
@@ -1600,6 +1602,13 @@ namespace Game.Tests
                 yield return null;
                 Assert.AreEqual(initial,hitbox.bounds);
                 Assert.AreEqual(kind.ToString(),pickup.transform.GetChild(0).GetComponent<SpriteRenderer>().sprite.name);
+            }
+            foreach(var id in new[]{"Coins","Crystal"})
+            {
+                var currency=new GameObject(id).AddComponent<SpriteRenderer>();
+                currency.transform.SetParent(board.transform);
+                currency.transform.position=origin+new Vector2(id=="Coins"?1.65f:3.3f,-1.55f);
+                currency.sprite=CityIcons.Get(id);
             }
             CaptureCity(origin,"figures",3);
             map.Leave();
@@ -1670,7 +1679,51 @@ namespace Game.Tests
             }
         }
 
-        private static void CaptureCity(Vector2 center,string label,float size)
+        [UnityTest]
+        public IEnumerator CityArt_MotionInStreetBattle()
+        {
+            var run=boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            yield return StartVisualPreview("Улица · 1-1 → 1-3",0);
+            var map=Object.FindFirstObjectByType<StreetMapScreen>();
+            var hero=map.Player;
+            var input=SetSewerTestInput(hero);
+            var body=hero.GetComponent<Rigidbody2D>();
+            var center=map.MapRooms[1].Center;
+            Park(body,center+Vector2.left*1.6f);
+            yield return Until(()=>map.Rooms[0].State.AliveCount>0);
+            var enemy=Object.FindObjectsByType<SandboxEnemy>(FindObjectsSortMode.None)
+                .OrderBy(e=>Vector2.Distance(center,e.transform.position)).First();
+            Park(enemy.GetComponent<Rigidbody2D>(),center+Vector2.right*1.9f);
+            var bounds=hero.GetComponent<Collider2D>().bounds.size;
+            float previous=Time.captureDeltaTime;
+            var dodge=hero.GetComponent<PlayerDodgeController>();
+            bool rolled=false;
+            try
+            {
+                Time.captureDeltaTime=.05f;
+                for(int frame=0;frame<74;frame++)
+                {
+                    input.Move=frame<8?Vector2.right:frame>=46 && frame<55?Vector2.up:Vector2.zero;
+                    input.Switch=frame==31;
+                    input.Attack=frame==22||frame==36||frame==44||frame==61;
+                    if(frame==15) enemy.GetComponent<DamageReceiver>().ApplyDamage(new DamagePacket(-1,15));
+                    if(frame==27 && !enemy.IsDead) Kill(enemy);
+                    if(frame==48) dodge.TryRequestDodge(Vector2.up);
+                    yield return null;
+                    rolled|=dodge.IsDodging;
+                    CaptureCity(center+Vector2.up,"motion-"+frame.ToString("D2"),4.1f,640);
+                }
+                Assert.IsTrue(rolled);
+                Assert.Less(Vector3.Distance(bounds,hero.GetComponent<Collider2D>().bounds.size),.0001f);
+                Assert.AreEqual(new Vector3(.8f,.8f,1),hero.transform.localScale);
+            }
+            finally { Time.captureDeltaTime=previous; }
+            map.Leave();
+            yield return Until(()=>run.Phase==RunPhase.Home);
+        }
+
+        private static void CaptureCity(Vector2 center,string label,float size,int width=1280)
         {
             if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             var args=Environment.GetCommandLineArgs();
@@ -1682,8 +1735,9 @@ namespace Game.Tests
             var zoom=camera.orthographicSize;
             var target=camera.targetTexture;
             var active=RenderTexture.active;
-            var frame=RenderTexture.GetTemporary(1280,720,24);
-            var pixels=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            int height=width*9/16;
+            var frame=RenderTexture.GetTemporary(width,height,24);
+            var pixels=new Texture2D(width,height,TextureFormat.RGB24,false);
             try
             {
                 camera.transform.position=new Vector3(center.x,center.y,old.z);
@@ -1691,7 +1745,7 @@ namespace Game.Tests
                 camera.targetTexture=frame;
                 camera.Render();
                 RenderTexture.active=frame;
-                pixels.ReadPixels(new Rect(0,0,1280,720),0,0);
+                pixels.ReadPixels(new Rect(0,0,width,height),0,0);
                 File.WriteAllBytes(file,pixels.EncodeToPNG());
             }
             finally

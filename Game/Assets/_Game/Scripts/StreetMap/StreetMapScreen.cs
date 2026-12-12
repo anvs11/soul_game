@@ -481,7 +481,7 @@ namespace Game.StreetMap
                 var sprite = actor.GetComponent<SpriteRenderer>();
                 sprite.sprite = CityActorArt.Figure("ordinary_" + district + enemyType, uniform);
                 sprite.color = Color.white;
-                if(enemyType==EnemyTypes.Melee)
+                if(enemyType is EnemyTypes.Melee or EnemyTypes.Shooter or EnemyTypes.Jumper)
                 {
                     sprite.sprite=CityActorArt.Solid;
                     actor.gameObject.AddComponent<CityCombatFigure>().Bind(district,player.transform);

@@ -276,8 +276,9 @@ namespace Game.StreetMap
             else if (!session.TryRegisterDeath(room.RoomId, spawn, type, out ammo, out coins, out crystals)) return;
             var corpse = Tile("Тело зомби", position, new Vector2(.96f, .43f), new Color(.28f, .17f, .20f), -1);
             corpse.transform.rotation = Quaternion.Euler(0, 0, -24f);
-            if(type==EnemyTypes.Melee)
-                CityFallen.Attach(corpse,run.IsInSewer?3:CityRegionRoute.DistrictAt(run.CitySegmentIndex));
+            if(type is EnemyTypes.Melee or EnemyTypes.Shooter or EnemyTypes.Jumper)
+                CityFallen.Attach(corpse,run.IsInSewer?3:CityRegionRoute.DistrictAt(run.CitySegmentIndex),
+                    type==EnemyTypes.Shooter?1:type==EnemyTypes.Jumper?2:0);
             int armor = supplies.ArmorFromCorpse(spawn);
             if (ammo > 0 || armor > 0)
             {

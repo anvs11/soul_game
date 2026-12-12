@@ -160,10 +160,25 @@ namespace Game.UI
                 }
                 Row(title,101,22,0xffd69a);
                 Row(stats,-10,19,0xfff0d7);
-                Row(funds<price?$"Не хватает {price-funds}":equipped?"Установлено":price==0?"Открыто":$"{price} кристаллов",
+                Row(funds<price?$"Не хватает {price-funds}":price==0?"Уже приобретено":$"{price} кристаллов",
                     -43,18,funds<price?0xff947c:0x9ad5bf);
                 var button=Stage5PreviewView.Button(caption,tile,Vector2.down*88,action);
                 button.interactable=!installed&&funds>=price;
+                if(funds<price) tile.gameObject.AddComponent<CanvasGroup>().alpha=.72f;
+                var hint=Stage5PreviewView.Label("Описание",tile,Vector2.down*156,new Vector2(348,36),17);
+                hint.text=id=="Gun"?"Два дополнительных выстрела":"Ещё пять единиц защиты";
+                hint.gameObject.SetActive(false);
+                var events=tile.gameObject.AddComponent<EventTrigger>();
+                void Hover(EventTriggerType trigger,bool active)
+                {
+                    var entry=new EventTrigger.Entry {eventID=trigger};
+                    entry.callback.AddListener(_=>hint.gameObject.SetActive(active && string.IsNullOrWhiteSpace(notice)));
+                    events.triggers.Add(entry);
+                }
+                Hover(EventTriggerType.PointerEnter,true);
+                Hover(EventTriggerType.PointerExit,false);
+                if(equipped && !string.IsNullOrWhiteSpace(notice) && notice.Contains(id=="Gun"?"пистолет":"Броня"))
+                    tile.gameObject.AddComponent<WorkshopPulse>();
                 var colors=button.colors;
                 colors.selectedColor=new Color(1.7f,1.55f,1.15f);
                 button.colors=colors;
@@ -210,5 +225,16 @@ namespace Game.UI
 
         internal void Close() => panel.gameObject.SetActive(false);
         internal void Dispose() { if (mapArt != null) UnityEngine.Object.Destroy(mapArt); }
+    }
+
+    internal sealed class WorkshopPulse : MonoBehaviour
+    {
+        private float time;
+        private void Update()
+        {
+            time=Mathf.Min(1,time+Time.unscaledDeltaTime*3);
+            transform.localScale=Vector3.one*(1+.04f*Mathf.Sin(time*Mathf.PI));
+            if(time>=1) enabled=false;
+        }
     }
 }

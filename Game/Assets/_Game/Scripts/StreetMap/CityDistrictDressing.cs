@@ -207,7 +207,7 @@ namespace Game.StreetMap
             void Detail(string item,float x,float y,float w,float h) =>
                 CityFittings.Place(view.transform,item,center+new Vector2(x,y),w,h);
             int index=district*2+(dealer?1:0);
-            string title=index switch {0=>"МАСТЕРСКАЯ",1=>"КВАРТИРА",2=>"СЛУЖЕБНОЕ ПОМЕЩЕНИЕ",3=>"ХОЛОДИЛЬНИК",4=>"ТРЕНАЖЁРНЫЙ ЗАЛ",_=>"СТОЛОВАЯ"};
+            string title=index switch {0=>"МАСТЕРСКАЯ",1=>"КВАРТИРА",2=>"СЛУЖЕБНОЕ ПОМЕЩЕНИЕ",3=>"ХОЛОДИЛЬНАЯ КАМЕРА",4=>"ТРЕНАЖЁРНЫЙ ЗАЛ",_=>"СТОЛОВАЯ"};
             Color light=Game.UI.CityPixels.Tint(index switch {0=>0xffb657,1=>0xd6ae65,2=>0xbad8bd,3=>0x83deff,4=>0xf2faff,_=>0xffd18a});
             var plaque=center+Vector2.up*4.25f;
             float width=title.Length*.33f+.6f;

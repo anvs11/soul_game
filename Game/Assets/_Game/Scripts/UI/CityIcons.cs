@@ -13,6 +13,17 @@ namespace Game.UI
             const int ink=0x141721,white=0xfff6d7,steel=0x748fa2,gold=0xf6b948;
             switch(id)
             {
+                case "Shadow":
+                    p.Oval(12,12,11,10,0x12141b,45);
+                    p.Oval(12,12,9,8,0x12141b,82);
+                    p.Oval(12,12,7,6,0x12141b,115);
+                    break;
+                case "Spark":
+                    for(int i=-1;i<=1;i+=2)
+                    for(int j=-1;j<=1;j+=2)
+                        p.Line(11+i*4,11+j*3,i*5,j*6,white,2);
+                    p.Oval(12,12,3,3,gold);
+                    break;
                 case "Coins":
                     for(int i=0;i<3;i++)
                     {
