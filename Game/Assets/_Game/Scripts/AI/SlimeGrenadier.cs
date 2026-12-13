@@ -17,6 +17,8 @@ namespace Game.AI
         private readonly Grenade[] grenades = new Grenade[3];
         private float cooldown = .7f;
         private bool largePending;
+        internal float ThrowCooldown => cooldown;
+        internal Vector2 ThrowDirection { get; private set; }
         private int slots;
         private Func<int, bool> summon;
         private Action closeSummonReservations;
@@ -80,6 +82,7 @@ namespace Game.AI
                 grenade.Position = Body.position;
                 grenade.Direction = ToHero.sqrMagnitude > .001f ? ToHero.normalized : Vector2.down;
                 grenade.Range = Mathf.Min(8f, ToHero.magnitude);
+                ThrowDirection = grenade.Direction;
                 grenade.Timer = 0;
                 return true;
             }

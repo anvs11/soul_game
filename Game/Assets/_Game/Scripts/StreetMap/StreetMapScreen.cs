@@ -464,7 +464,12 @@ namespace Game.StreetMap
 
         private MonoBehaviour CreateEncounterActor(string enemyType, FixedEncounterPrefabs prefabs, Transform parent)
         {
-            if (EnemyTypes.IsElite(enemyType)) return combatAssets.CreateElite(enemyType, parent);
+            if (EnemyTypes.IsElite(enemyType))
+            {
+                var elite = combatAssets.CreateElite(enemyType, parent);
+                if (run.CurrentRequest.IsFullCity) elite.gameObject.AddComponent<CityEliteView>();
+                return elite;
+            }
             if (EnemyTypes.IsDistrictEnemy(enemyType))
                 return CityDistrictEnemy.Create(enemyType, parent, player.GetComponent<ProjectilePool>().Template);
             var actor = prefabs.InstantiateActor(enemyType, parent);

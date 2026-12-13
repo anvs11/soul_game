@@ -1547,6 +1547,7 @@ namespace Game.Tests
                 yield return Until(()=>room.State.AliveCount==room.State.Plan.Waves[0].Spawns.Count);
                 var elite=Object.FindFirstObjectByType<SlimeGrenadier>();
                 Assert.NotNull(elite);
+                Assert.NotNull(elite.GetComponent<CityEliteView>());
                 if (mixed==0) Kill(elite);
                 input.Attack=true;
                 Time.timeScale=3;
@@ -1932,6 +1933,55 @@ namespace Game.Tests
                 Object.Destroy(board);
                 foreach(var sprite in generated){Object.Destroy(sprite.texture);Object.Destroy(sprite);}
             }
+            map.Leave();
+            yield return Until(()=>boot.Coordinator.Phase==RunPhase.Home);
+        }
+
+        [UnityTest]
+        public IEnumerator CityArt_EliteLive([Values(0,1,2)] int role)
+        {
+            yield return StartVisualPreview("Арсенал и прыгун");
+            var map=Object.FindFirstObjectByType<StreetMapScreen>();
+            var hero=map.Player;
+            SetSewerTestInput(hero);
+            var center=map.MapRooms[0].Center+Vector2.down*3.4f;
+            Park(hero.GetComponent<Rigidbody2D>(),center);
+            var assets=Resources.Load<Stage4CombatAssets>(Stage4CombatAssets.ResourceName);
+            var type=new[]{EnemyTypes.SlimeGrenadier,EnemyTypes.ShieldShotgun,EnemyTypes.TeleportNurse}[role];
+            var elite=assets.CreateElite(type,map.transform);
+            elite.transform.position=center+Vector2.right*3;
+            elite.Initialize(Object.FindFirstObjectByType<TargetRegistry>(),hero);
+            var collider=elite.GetComponent<CircleCollider2D>();
+            var radius=collider.radius;
+            var view=elite.gameObject.AddComponent<CityEliteView>();
+            elite.gameObject.SetActive(true);
+            float old=Time.captureDeltaTime;
+            var poses=new System.Collections.Generic.HashSet<CityEliteArt.Pose>();
+            try
+            {
+                Time.captureDeltaTime=.05f;
+                for(int i=0;i<76;i++)
+                {
+                    if(i==32)elite.GetComponent<DamageReceiver>().ApplyDamage(new DamagePacket(-1,role==2?95:105));
+                    if(i==65)Kill(elite);
+                    yield return null;
+                    poses.Add(view.Current);
+                    Assert.AreEqual(radius,collider.radius);
+                    if(i==12)
+                    {
+                        Time.timeScale=0;
+                        var frozen=view.Current;
+                        yield return null;
+                        Assert.AreEqual(frozen,view.Current);
+                        Time.timeScale=1;
+                    }
+                    CaptureCity(center+Vector2.right*1.35f,"live-"+role+"-"+i.ToString("D2"),2.65f,640);
+                }
+                Debug.Log("ART04 "+type+" "+string.Join(",",poses));
+                Assert.IsTrue(poses.Contains(CityEliteArt.Pose.Cast));
+                Assert.IsTrue(poses.Contains(CityEliteArt.Pose.Down));
+            }
+            finally{Time.captureDeltaTime=old;Time.timeScale=1;}
             map.Leave();
             yield return Until(()=>boot.Coordinator.Phase==RunPhase.Home);
         }

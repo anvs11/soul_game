@@ -22,6 +22,14 @@ namespace Game.AI
         public override string EnemyTypeId => EnemyTypes.TeleportNurse;
         protected override float Threshold => 60f;
         public bool IsSlime => phase == Phase.Slime;
+        internal bool AimingBandage => phase == Phase.Aim;
+        internal bool Casting => phase == Phase.Shot;
+        internal bool Scratching => phase == Phase.Combo && scratch > .32f;
+        internal bool Recovering => phase == Phase.Recover;
+        internal Vector2 Aim => heading;
+        internal float InjectedAt { get; private set; } = -10;
+        internal float TeleportedAt { get; private set; } = -10;
+        internal Vector2 TeleportOrigin { get; private set; }
         protected override void Awake()
         {
             base.Awake();
@@ -134,6 +142,7 @@ namespace Game.AI
                 if (direct)
                 {
                     HurtHero(5);
+                    InjectedAt = Time.time;
                     Apply("syringe_poison_" + attack, ActorStatusKind.Poison, 4f, poison: 2);
                     Apply("syringe_slow_" + attack, ActorStatusKind.Slow, 4f, slow: .75f);
                 }
@@ -151,6 +160,8 @@ namespace Game.AI
                 Vector2 delta = candidate - Body.position;
                 if (delta.sqrMagnitude < .001f || WallDistance(Body.position, delta.normalized, delta.magnitude, .43f) + .001f < delta.magnitude ||
                     !IsFree(candidate, .5f)) continue;
+                TeleportedAt = Time.time;
+                TeleportOrigin = Body.position;
                 Body.position = candidate;
                 return;
             }

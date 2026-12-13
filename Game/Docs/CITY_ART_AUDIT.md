@@ -51,6 +51,8 @@
 
 ## Где проверить выводы
 
+Уточнение ART-04. Ранний возврат CreateElite обходит подмену обычных актёров. В исходной таблице для трёх мини-боссов следует читать П вместо П→Т. Теперь в полном CITY используется отдельный CityEliteView с CityEliteArt. Исходные префабы сохранены.
+
 - [StreetMapScreen](../Assets/_Game/Scripts/StreetMap/StreetMapScreen.cs) меняет рисунок обычного префаба в полном CITY. Только три базовых типа получают CityCombatFigure. Ссылку на PrototypeSquare в [Stage4Combat](../Assets/_Game/Prefabs/Stage4Combat) проверять по GUID и повторно при появлении в игре. Префабы Stage 2, предметы и геометрия тоже используют квадрат. Массовая замена затронет другие режимы.
 - [CityActorArt](../Assets/_Game/Scripts/AI/CityActorArt.cs), [CityDistrictEnemy](../Assets/_Game/Scripts/AI/CityDistrictEnemy.cs), [EliteEnemy](../Assets/_Game/Scripts/AI/EliteEnemy.cs) и [фазы](../Assets/_Game/Scripts/AI/CityHeavyBossPhases.cs) разделяют тело, предмет, маркер и эффекты. Solid у оборудования гиганта — временная геометрия. Скрытие Skin при смерти требует отдельной визуальной последовательности.
 - [CityFigure](../Assets/_Game/Scripts/UI/CityFigure.cs), [CityIcons](../Assets/_Game/Scripts/UI/CityIcons.cs), [CityFeedback](../Assets/_Game/Scripts/UI/CityFeedback.cs) и [каталог](Plans/CITY_ARSENAL.md) задают текущую основу. Модули — цветовые метки, отдельные виды оружия не добавляют.

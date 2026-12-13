@@ -91,6 +91,8 @@ namespace Game.StreetMap
                 Vector2 delta = point - origin;
                 if (Physics2D.CircleCast(origin, .28f, delta.normalized, delta.magnitude, LayerMask.GetMask("World"))) { obstructed++; continue; }
                 var child = assets.CreateSlime(transform);
+                if (owner.TryGetComponent<Game.UI.CityEliteView>(out _))
+                    child.gameObject.AddComponent<Game.UI.CityEliteView>();
                 child.name = ownerId + "/summon/" + slot;
                 child.Initialize(registry, hero);
                 PlaceInactiveActor(child, point);

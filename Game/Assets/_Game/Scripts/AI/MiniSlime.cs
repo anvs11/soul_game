@@ -9,6 +9,7 @@ namespace Game.AI
         private ProjectilePool pool;
         private float shot = .9f, hop = .3f, remaining;
         private Vector2 heading;
+        internal float HopProgress => remaining > 0 ? 1f - remaining / .2f : 0f;
         private long attack;
         public override string EnemyTypeId => "summoned_mini_slime";
         protected override void Awake()

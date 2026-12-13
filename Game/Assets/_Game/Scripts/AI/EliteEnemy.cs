@@ -53,6 +53,7 @@ namespace Game.AI
         protected SpriteRenderer Skin { get; private set; }
         protected Vector2 HeroPosition => heroDamage.transform.position;
         protected Vector2 ToHero => HeroPosition - Body.position;
+        internal Vector2 Look => heroDamage == null ? Vector2.down : ToHero.normalized;
         protected ActorStatusController HeroStatuses { get; private set; }
         protected ActorMotor2D HeroMotor { get; private set; }
         protected int HeroId { get; private set; }

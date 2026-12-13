@@ -17,6 +17,10 @@ namespace Game.AI
         public override string EnemyTypeId => EnemyTypes.ShieldShotgun;
         protected override float Threshold => 100f;
         public Vector2 Facing => facing;
+        internal bool PreparingRam => phase == Phase.Warning;
+        internal bool Ramming => phase == Phase.Charging;
+        internal bool Firing => flash > 0;
+        internal bool Aiming => cooldown <= .22f && ToHero.sqrMagnitude <= 25;
         internal override bool SpecialInProgress => phase != Phase.Patrol;
         public int BurstShots => burstShots;
         protected override void Awake()

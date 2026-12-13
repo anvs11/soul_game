@@ -73,12 +73,14 @@ namespace Game.StreetMap
         private void Spawn(string id, Vector2 position)
         {
             var elite = assets.CreateElite(id, actors.transform);
+            elite.gameObject.AddComponent<CityEliteView>();
             elite.transform.position = position;
             elite.Initialize(registry, hero);
             if (elite is SlimeGrenadier grenadier)
                 grenadier.ConfigureSummons(4, index =>
                 {
                     var child = assets.CreateSlime(actors.transform);
+                    child.gameObject.AddComponent<CityEliteView>();
                     child.transform.position = position + new Vector2(index - 1.5f, -1.6f);
                     child.Initialize(registry, hero);
                     child.gameObject.SetActive(true);
