@@ -1877,6 +1877,65 @@ namespace Game.Tests
             yield return Until(()=>run.Phase==RunPhase.Home);
         }
 
+        [UnityTest]
+        public IEnumerator CityArt_MiniBossReview()
+        {
+            yield return StartVisualPreview("Арсенал и прыгун");
+            var map=Object.FindFirstObjectByType<StreetMapScreen>();
+            var center=map.MapRooms[0].Center;
+            var board=new GameObject("ART-04 isolated studies");
+            board.transform.SetParent(map.transform);
+            Vector2 origin=center+Vector2.up*1000;
+            var poses=(MiniBossStudy.Pose[])Enum.GetValues(typeof(MiniBossStudy.Pose));
+            var images=new SpriteRenderer[5];
+            var generated=new System.Collections.Generic.List<Sprite>();
+            try
+            {
+                for(int i=0;i<5;i++)
+                {
+                    var r=images[i]=new GameObject("Study "+i).AddComponent<SpriteRenderer>();
+                    r.transform.SetParent(board.transform);
+                    r.transform.position=origin+new Vector2((i-2)*3.25f,i<2?23f/32:0);
+                    r.sortingOrder=30;
+                    if(i<2) r.sprite=CityFigure.Draw(i-1,1,0);
+                }
+                foreach(var pose in poses)
+                {
+                    for(int i=0;i<3;i++)
+                    {
+                        var sprite=MiniBossStudy.Draw(i,pose);
+                        generated.Add(sprite);
+                        images[i+2].sprite=sprite;
+                        Assert.AreEqual(FilterMode.Point,sprite.texture.filterMode);
+                        Assert.AreEqual(32f,sprite.pixelsPerUnit);
+                        Assert.AreEqual(5f,sprite.pivot.y,.001f);
+                    }
+                    CaptureCity(origin+Vector2.up+Vector2.right*.35f,"study-"+pose,4.95f,1920);
+                    if(pose==MiniBossStudy.Pose.Idle)
+                    {
+                        board.transform.position+=Vector3.down*1004;
+                        CaptureCity(center+Vector2.up,"street",Camera.main.orthographicSize);
+                        board.transform.position+=Vector3.up*1004;
+                    }
+                    for(int i=2;i<5;i++)
+                    {
+                        images[i].transform.position+=Vector3.up*15;
+                        CaptureCity((Vector2)images[i].transform.position+new Vector2(.375f,1.21875f),
+                            "pose-"+i+"-"+pose,1.40625f,640);
+                        images[i].transform.position-=Vector3.up*15;
+                    }
+                }
+                Assert.AreEqual(27,generated.Count);
+            }
+            finally
+            {
+                Object.Destroy(board);
+                foreach(var sprite in generated){Object.Destroy(sprite.texture);Object.Destroy(sprite);}
+            }
+            map.Leave();
+            yield return Until(()=>boot.Coordinator.Phase==RunPhase.Home);
+        }
+
         private static void CaptureCity(Vector2 center,string label,float size,int width=1280)
         {
             if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;

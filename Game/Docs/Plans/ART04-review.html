@@ -1,0 +1,24 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CITY · Мини-боссы</title>
+<style>body{background:#12141d;color:#fff4db;font:16px system-ui;margin:3vw auto;width:min(94%,1320px)}small,b{color:#99dac6;letter-spacing:2px}h1{font-size:clamp(28px,5vw,58px);margin:10px 0}p{color:#c3c4ce;max-width:76ch}button,a{color:inherit}button{background:#272c3e;border:1px solid #575970;border-radius:6px;padding:10px 15px;cursor:pointer}button.active{background:#9cdcc9;color:#131821}img{width:100%;display:block;image-rendering:pixelated}.crop{overflow:hidden;height:auto;aspect-ratio:4.7;background:#080b0f}.crop img{margin-top:-17%}nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:15px 0}section{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}article{background:#1d212f;padding:12px;border-radius:8px}article img{margin:8px 0}details{margin:22px 0}summary{cursor:pointer;padding:10px 0}h3{margin:5px 0}input{flex:1;accent-color:#91dec7}@media(max-width:680px){section{grid-template-columns:1fr}}</style>
+<small>CITY　 /　 ART–04　 /　 01</small><h1>Три мини-босса</h1>
+<p>Слева Выживший и рядовой заражённый. Все фигуры стоят на одной линии и сняты одной камерой. Нажмите на изображение, чтобы открыть исходный кадр.</p>
+<div class="crop"><a href="study-Idle.png"><img src="study-Idle.png" alt="Масштаб"></a></div>
+<details open><summary>Улица · камера игры · seed 0</summary><a href="street.png"><img src="street.png" alt="Нижний ряд — сравнение"></a></details>
+<h2>Ключевые позы</h2><p>Пробная последовательность для оценки силуэтов. Темп показа условный. События боя пока не подключены.</p>
+<nav><button id="pause">Пауза</button><button class="active" id="fast">1×</button><button id="slow">0,5×</button><input id="seek" aria-label="Кадр" type="range" min="0" max="8" value="0"><b id="label"></b></nav>
+<section id="roles"></section><div id="sheets"></div><a href="results.xml">Отчёт PlayMode</a>
+<script>
+const frames=['Idle','Step','Stride','Ready','Cast','Special','Follow','Hurt','Down'], captions=['Стойка','Шаг I','Шаг II','Подготовка','Атака','Способность','Продолжение','Попадание','Падение'], names=['Гранатомётчик','Щитоносец','Медсестра'];
+const el=id=>document.getElementById(id);
+names.forEach((name,i)=>{
+ el('roles').insertAdjacentHTML('beforeend','<article><h3>'+name+'</h3><a><img alt="'+name+'"></a></article>');
+ el('sheets').insertAdjacentHTML('beforeend','<details><summary>'+name+' · 9 кадров</summary><section>'+frames.map((f,j)=>'<article>'+captions[j]+'<a href="pose-'+(i+2)+'-'+f+'.png"><img src="pose-'+(i+2)+'-'+f+'.png" alt="'+f+'"></a></article>').join('')+'</section></details>');
+});
+let playing=true,delay=350,timer;
+function show(k){el('seek').value=k;el('label').textContent=captions[k];document.querySelectorAll('#roles img').forEach((img,i)=>{img.src=img.parentNode.href='pose-'+(i+2)+'-'+frames[k]+'.png'})}
+function run(){clearInterval(timer);el('pause').textContent=playing?'Пауза':'Пуск';if(playing)timer=setInterval(()=>show((Number(el('seek').value)+1)%9),delay)}
+el('pause').onclick=()=>{playing=!playing;run()};
+el('seek').oninput=e=>{playing=false;run();show(+e.target.value)};
+for(const id of ['fast','slow'])el(id).onclick=()=>{delay=id==='fast'?350:700;for(const b of ['fast','slow'])el(b).classList.toggle('active',id===b);playing=true;run()};
+show(0);run();
+</script></html>
