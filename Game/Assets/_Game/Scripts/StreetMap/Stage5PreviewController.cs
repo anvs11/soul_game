@@ -110,7 +110,11 @@ namespace Game.StreetMap
             if (run.CurrentRequest.IsStage5City)
             {
                 ConnectCity();
-                if (run.CurrentRequest.IsFullCity) armory = new CityArmory(this, screen, run);
+                if (run.CurrentRequest.IsFullCity)
+                {
+                    armory = new CityArmory(this, screen, run);
+                    Projectile.ArrowLanded+=OnArrow;
+                }
             }
             else
             {
@@ -636,7 +640,8 @@ namespace Game.StreetMap
 
         private string BackpackAmmoText() =>
             $"Патроны · {run.CityAmmo.Packs:0.##}/4 обойм\n" +
-            $"9 мм: {run.CityAmmo.Count(CityFirearm.Pistol)}   ·   .45: {run.CityAmmo.Count(CityFirearm.SubmachineGun)}   ·   5,56: {run.CityAmmo.Count(CityFirearm.Carbine)}";
+            $"9 мм: {run.CityAmmo.Count(CityFirearm.Pistol)}   ·   .45: {run.CityAmmo.Count(CityFirearm.SubmachineGun)}   ·   5,56: {run.CityAmmo.Count(CityFirearm.Carbine)}\n" +
+            $"7,62: {run.CityAmmo.Count(CityFirearm.Rifle)} · Дробь: {run.CityAmmo.Count(CityFirearm.Shotgun)} · Стрелы: {run.CityAmmo.Count(CityFirearm.Bow)}";
 
         internal void Finish()
         {
@@ -644,8 +649,15 @@ namespace Game.StreetMap
             else city.BindCombat(null);
         }
 
+        private void OnArrow(int owner,Vector2 point)
+        {
+            if(hero!=null && hero.GetComponent<Game.Actors.ActorIdentity>().ActorId==owner)
+                armory.DropAmmo(CityFirearm.Bow,point,1);
+        }
+
         private void OnDestroy()
         {
+            Projectile.ArrowLanded-=OnArrow;
             if (hero != null)
             {
                 hero.NpcRequested -= TryVisit;

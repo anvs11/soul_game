@@ -83,6 +83,53 @@ namespace Game.UI
                         p.Box(12+i,15-h,1,1,white);
                     }
                     break;
+                case "Katana":
+                    p.Frame(0,9,8,5,0x51379a);
+                    p.Frame(6,7,3,9,gold);
+                    for(int i=9;i<24;i++)
+                    {
+                        int rise=i<19?0:(i-17)/2;
+                        p.Box(i,9+rise,1,i==23?2:5,ink);
+                        p.Box(i,10+rise,1,i==23?1:3,0x785ddb);
+                        p.Box(i,10+rise,1,1,white);
+                    }
+                    break;
+                case "Hammer":
+                    p.Frame(0,9,23,5,0xad643e,ink,0xf6c48b);
+                    p.Frame(13,2,9,19,0x364052,ink,steel);
+                    p.Box(14,4,2,14,0x596171);p.Box(14,18,6,2,0xc0caca);
+                    p.Box(1,10,5,3,0x5d3632);
+                    break;
+                case "Bow":
+                    p.Line(7,1,0,21,0xcdbb95);
+                    for(int k=-1;k<=1;k+=2)
+                    {
+                        p.Line(6,11+10*k,9,-7*k,ink,3);
+                        p.Line(7,12+10*k,9,-7*k,0xd99051);
+                    }
+                    p.Frame(14,8,5,9,0x77412e,ink,gold);
+                    goto case "Arrow";
+                case "Arrow":
+                    p.Box(2,11,20,2,0xc99054);
+                    p.Line(2,9,3,2,white,2); p.Line(2,13,3,-2,white,2);
+                    for(int j=0;j<5;j++)p.Box(18+j,8+j,1,9-2*j,steel);
+                    p.Box(18,12,5,1,white);
+                    break;
+                case "SubmachineGun":
+                case "Carbine":
+                case "Rifle":
+                case "Shotgun":
+                    bool shortGun=id=="SubmachineGun", pump=id=="Shotgun";
+                    int wood=shortGun?steel:0xb86538;
+                    p.Frame(0,8,7,7,wood,ink,0xe39c61);
+                    p.Frame(5,10,shortGun?15:19,5,0x35384a,ink,steel);
+                    p.Frame(6,9,9,7,0x495065,ink,0x909ca4);
+                    p.Line(7,9,-2,-5,ink,3);
+                    if(pump) p.Frame(12,8,8,4,wood);
+                    else p.Line(11,8,id=="Rifle"?3:1,shortGun?-6:-4,ink,4);
+                    if(id=="Carbine") p.Frame(7,15,7,4,steel);
+                    if(id=="Rifle") p.Box(15,10,5,4,wood);
+                    break;
                 case "Gun":
                     p.Frame(5,3,7,13,0x674433,ink,gold);p.Frame(10,8,7,6,0x29303c);
                     p.Frame(3,11,21,8,0x41586b,ink,0xc6d8cf);p.Box(5,13,5,2,steel);

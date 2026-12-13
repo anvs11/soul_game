@@ -59,7 +59,7 @@ namespace Game.AI
         private void FixedUpdate()
         {
             body.linearVelocity=Vector2.zero;
-            if(IsDead)return;
+            if(IsDead || perception.Stunned)return;
             if(target==null||targetHealth==null||!targetHealth.isActiveAndEnabled||targetHealth.IsDead)
             {ResetAttack();ClearShots();return;}
             bool detected=perception.Tick(target,targetHealth,Time.fixedDeltaTime);

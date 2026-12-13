@@ -28,6 +28,8 @@ namespace Game.StreetMap
             var weapon = hero.GetComponent<WeaponController>();
             if (run.CityWeapon != CityFirearm.Pistol || run.CityPistolUpgrade)
                 weapon.EquipCityFirearm(run.CityWeapon, run.CityPistolUpgrade);
+            weapon.SetBlade(run.CityMelee);
+            weapon.Module=run.ArsenalModule;
             if (run.CurrentRequest.IsFullCity)
                 weapon.EnableCityCriticals(unchecked(run.CurrentRequest.Seed + run.CitySegmentIndex * 1249));
             if (run.PlayerTransfer.HasValue) hero.RestoreForEncounter(run.PlayerTransfer.Value);
@@ -56,7 +58,16 @@ namespace Game.StreetMap
         private void BindFirearmIdentity()
         {
             string ranged = run.CityWeapon == CityFirearm.Pistol ? "/firearm" : "/firearm/" + run.CityWeapon;
-            hero.BindProgressionWeaponIds(run.RunId + ranged, run.RunId + "/blade");
+            string blade=run.CityMelee==CityBlade.Knife?"/blade":"/blade/"+run.CityMelee;
+            hero.BindProgressionWeaponIds(run.RunId + ranged, run.RunId + blade);
+        }
+
+        internal void EquipBlade(CityBlade value)
+        {
+            run.CityMelee=value;
+            hero.GetComponent<WeaponController>().SetBlade(value);
+            BindFirearmIdentity();
+            city.BindCombat(hero);
         }
 
         internal void EquipCityFirearm(CityFirearm family, bool cityPistol, int? magazine, int? reserve)

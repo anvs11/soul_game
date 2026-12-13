@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Game.Contracts;
 using Game.Core;
+using Game.Combat;
 using Game.Progression;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -138,6 +139,8 @@ namespace Game.UI
                     () => Apply(profile().Buy(CityProgressionSession.ArmorUpgradeId), "Броня усилена")),
                 ownsArmor?0:CityProgressionSession.ArmorUpgradePrice,ownsArmor,ownsArmor);
             Label(notice, -137, 18);
+            var modules=Stage5PreviewView.Button("Модули CITY",content.transform,new Vector2(-270,-189),Modules);
+            ((RectTransform)modules.transform).sizeDelta=new Vector2(188,50);
 
             void Upgrade(int x,string id,string title,string stats,string caption,Action action,int price,bool equipped,bool installed=false)
             {
@@ -182,6 +185,36 @@ namespace Game.UI
                 var colors=button.colors;
                 colors.selectedColor=new Color(1.7f,1.55f,1.15f);
                 button.colors=colors;
+            }
+        }
+
+        private void Modules()
+        {
+            Clear("Модули CITY");
+            var session=profile().Session;
+            var state=session.Snapshot.Profile;
+            Label($"Один модуль на вылазку   ·   {state.ConfirmedCrystals} кристаллов",139,19);
+            Row(CityModule.Standard,"Стандарт","Без модификаций",88);
+            Row(CityModule.Handling,"Баланс","Комбо быстрее, дольше оглушение,\nточнее очередь и дробь, сильнее лук",30);
+            Row(CityModule.Fire,"Огонь","Горение · 3 тика по 2", -24);
+            Row(CityModule.Piercing,"Пробитие","До +50% по броне и щиту патруля", -79);
+            Row(CityModule.Toxic,"Токсин","−20% сразу, затем 5 тиков по 2", -133);
+            void Row(CityModule mod,string name,string detail,int y)
+            {
+                string id="mod-"+mod;
+                int price=CityProgressionSession.ModulePrice(id);
+                bool owns=price==0 || state.UnlockedIds.Contains(id);
+                bool active=session.SelectedModule==mod;
+                string status=active?"Установлено":owns?"Выбрать":price+" кр.";
+                var text=Stage5PreviewView.Label(name,content.transform,new Vector2(173,y),new Vector2(413,56),17);
+                text.text=detail;
+                var button=Stage5PreviewView.Button(name+" · "+status,content.transform,new Vector2(-211,y),()=>
+                {
+                    if(owns) Apply(session.SelectModule(mod),"Модуль выбран");
+                    else Confirm(name,price,"Открыть и установить модуль «"+name+"»?",
+                        ()=>Apply(profile().Buy(id),"Модуль открыт и установлен"));
+                });
+                button.interactable=!active && (owns || state.ConfirmedCrystals>=price);
             }
         }
 

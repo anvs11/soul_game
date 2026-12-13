@@ -75,11 +75,12 @@ namespace Game.Combat
             else if (Magazine == 0 && ReserveAmmo > 0) reloadRemaining = definition.ReloadSeconds;
         }
         // An accepted swing costs stamina even when it misses or a target rejects damage.
-        public bool TryMeleeAttack()
+        public bool TryMeleeAttack() => TrySwing(MeleeCost,MeleeInterval);
+        internal bool TrySwing(float cost,float interval)
         {
-            if (!IsMelee || meleeCooldown > .000001f || Stamina < MeleeCost) return false;
-            Stamina -= MeleeCost;
-            meleeCooldown = MeleeInterval;
+            if (!IsMelee || meleeCooldown > .000001f || Stamina < cost) return false;
+            Stamina -= cost;
+            meleeCooldown = interval;
             knifeRecoveryDelay = KnifeRecoveryPause;
             return true;
         }

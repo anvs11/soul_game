@@ -111,10 +111,13 @@ namespace Game.UI
             LastSnapshot = snapshot;
             SetBar(0, snapshot.Health, snapshot.MaxHealth, $"Здоровье {snapshot.Health:0}/{snapshot.MaxHealth:0}");
             SetBar(1, snapshot.Armor, snapshot.MaxArmor, $"Броня {snapshot.Armor:0}/{snapshot.MaxArmor:0}");
+            bool bow=source is Game.Actors.PlayerCombatFacade actor &&
+                actor.TryGetComponent<Game.Combat.WeaponController>(out var controller) &&
+                controller.Family==Game.Combat.CityFirearm.Bow;
             SetBar(2, snapshot.IsMelee ? snapshot.Stamina : snapshot.Magazine,
                 snapshot.IsMelee ? snapshot.MaxStamina : snapshot.MagazineCapacity,
                 snapshot.IsMelee ? $"Выносливость {snapshot.Stamina:0}/{snapshot.MaxStamina:0}"
-                    : $"Патроны {snapshot.Magazine} / {snapshot.ReserveAmmo}" + (snapshot.IsReloading ? " · перезарядка" : ""));
+                    : (bow?"Стрелы ":"Патроны ")+$"{snapshot.Magazine} / {snapshot.ReserveAmmo}" + (snapshot.IsReloading ? " · перезарядка" : ""));
             state.text = snapshot.IsDead ? "Герой погиб. Остановите Play для нового теста."
                 : hint ?? "Проверка S1-03 · WASD: движение · Space: атака · Q: смена оружия\nВыход, итог и мобильные кнопки подключаются следующим этапом.";
         }

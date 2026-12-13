@@ -468,9 +468,10 @@ namespace Game.StreetMap
             if (EnemyTypes.IsDistrictEnemy(enemyType))
                 return CityDistrictEnemy.Create(enemyType, parent, player.GetComponent<ProjectilePool>().Template);
             var actor = prefabs.InstantiateActor(enemyType, parent);
-            if (run.CurrentRequest.UseCityLayoutVariants || run.CurrentRequest.VisualPreview != CityVisualPreview.None)
+            if (run.CurrentRequest.IsFullCity)
             {
-                if (enemyType is EnemyTypes.Jumper or EnemyTypes.Shooter)
+                if ((run.CurrentRequest.UseCityLayoutVariants || run.CurrentRequest.VisualPreview!=CityVisualPreview.None) &&
+                    enemyType is EnemyTypes.Jumper or EnemyTypes.Shooter)
                     actor.GetComponent<DamageReceiver>().Configure(enemyType == EnemyTypes.Jumper ? 33 : 25.5f, 0, 0);
                 int district = run.IsInSewer ? 3 : CityRegionRoute.DistrictAt(run.CitySegmentIndex);
                 Color uniform = district switch
@@ -484,6 +485,8 @@ namespace Game.StreetMap
                 if(enemyType is EnemyTypes.Melee or EnemyTypes.Shooter or EnemyTypes.Jumper)
                 {
                     sprite.sprite=CityActorArt.Solid;
+                    if(actor is JumpingEnemy jumping) jumping.EnableCityJump();
+                    actor.gameObject.AddComponent<CitySpacing>();
                     actor.gameObject.AddComponent<CityCombatFigure>().Bind(district,player.transform);
                 }
             }
@@ -492,7 +495,7 @@ namespace Game.StreetMap
 
         private void EnableCoverRouting(MonoBehaviour actor)
         {
-            if (!run.CurrentRequest.UseCityLayoutVariants && !run.IsInSewer && run.CitySegmentIndex < 5) return;
+            if (!run.CurrentRequest.IsFullCity && !run.CurrentRequest.UseCityLayoutVariants && !run.IsInSewer && run.CitySegmentIndex < 5) return;
             if (actor is EliteEnemy elite) elite.EnableCoverNavigation();
             if (actor is CityDistrictEnemy local) { local.EnableSearch(); return; }
             var perception = actor.GetComponent<EnemyPerception>();
@@ -507,6 +510,9 @@ namespace Game.StreetMap
             sewerWeapon = player.GetComponent<WeaponController>();
             if (run.CityWeapon != CityFirearm.Pistol || run.CityPistolUpgrade)
                 sewerWeapon.EquipCityFirearm(run.CityWeapon, run.CityPistolUpgrade);
+            sewerWeapon.SetBlade(run.CityMelee);
+            sewerWeapon.Module=run.ArsenalModule;
+            if(run.CityWeapon==CityFirearm.Bow) Projectile.ArrowLanded+=SewerArrow;
             sewerWeapon.EnableSewerTorch();
             player.RestoreForEncounter(run.PlayerTransfer.Value);
             sewerBackpack = Stage5PreviewView.Button("Из рюкзака · патроны · B", controls.SafeRoot,
@@ -708,6 +714,16 @@ namespace Game.StreetMap
             pickup.Initialize(room.RunId, room.RoomId);
             pickups.Add(pickup);
         }
+        private void SewerArrow(int owner,Vector2 point)
+        {
+            if(player==null || player.GetComponent<ActorIdentity>().ActorId!=owner) return;
+            var arrow=combatAssets.CreatePickup(PickupKind.Ammo,point,transform);
+            arrow.Configure(PickupKind.Ammo,1);
+            arrow.Initialize(run.RunId,CurrentRoomId??"entry");
+            arrow.transform.GetChild(arrow.transform.childCount-1).GetComponent<SpriteRenderer>().sprite=CityIcons.Get("Arrow");
+            pickups.Add(arrow);
+        }
+
         private bool TryPickup()
         {
             var position = (Vector2)player.transform.position;
@@ -928,6 +944,6 @@ namespace Game.StreetMap
             run = null;
         }
         protected override void OnDisable() { DetachCombat(); base.OnDisable(); }
-        protected override void OnDestroy() { DetachCombat(); base.OnDestroy(); }
+        protected override void OnDestroy() { Projectile.ArrowLanded-=SewerArrow; DetachCombat(); base.OnDestroy(); }
     }
 }

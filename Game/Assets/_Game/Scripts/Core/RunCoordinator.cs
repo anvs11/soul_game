@@ -36,6 +36,8 @@ namespace Game.Core
             CurrentRequest.VisualPreview is CityVisualPreview.None or CityVisualPreview.Sewer;
         public int CityMedkits { get; private set; }
         internal CityAmmoBackpack CityAmmo { get; } = new();
+        internal CityBlade CityMelee { get; set; }
+        internal CityModule ArsenalModule { get; private set; }
         public CityFirearm CityWeapon { get; internal set; }
 
         public RunPhase Phase { get; private set; } = RunPhase.Booting;
@@ -132,6 +134,8 @@ namespace Game.Core
             CityMedkits = 0;
             CityAmmo.Clear();
             CityWeapon = CityFirearm.Pistol;
+            CityMelee = CityBlade.Knife;
+            ArsenalModule = request.IsFullCity ? Stage5.Session.SelectedModule : CityModule.Standard;
             CityPistolUpgrade = false;
             CityArmorBonus = request.UseCityLayoutVariants && request.IsStage5City &&
                 Stage5.Session.Snapshot.Profile.UnlockedIds.Contains(CityProgressionSession.ArmorUpgradeId)

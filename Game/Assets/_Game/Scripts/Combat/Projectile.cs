@@ -14,6 +14,8 @@ namespace Game.Combat
         private bool active;
         private SpriteRenderer skin;
         private Color originalColor;
+        private Sprite originalSprite;
+        internal static event Action<int,Vector2> ArrowLanded;
         public void Launch(in ProjectileSpawnRequest value, Action<Projectile> release)
         {
             request = value; position = value.Position; remaining = value.Lifetime;
@@ -21,9 +23,18 @@ namespace Game.Combat
             transform.position = new Vector3(position.x, position.y, 0);
             transform.rotation = Quaternion.identity;
             transform.localScale = Vector3.one * (value.Radius * 2f);
-            if (skin == null && TryGetComponent(out skin)) originalColor = skin.color;
+            if (skin == null && TryGetComponent(out skin)) { originalColor = skin.color; originalSprite=skin.sprite; }
+            if(skin!=null)
+            {
+                skin.sprite=value.Arrow?Game.UI.CityIcons.Get("Arrow"):originalSprite;
+                if(value.Arrow)
+                {
+                    transform.localScale=Vector3.one*.64f;
+                    transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(value.Direction.y,value.Direction.x)*Mathf.Rad2Deg);
+                }
+            }
             if (skin != null) skin.color = value.Damage.DamageType == DamageType.Fire
-                ? new Color(1f,.39f,.11f) : originalColor;
+                ? new Color(1f,.39f,.11f) : value.Damage.DamageType==DamageType.Toxic ? Color.green : value.Arrow?Color.white:originalColor;
             gameObject.SetActive(true);
         }
         private void FixedUpdate()
@@ -56,13 +67,20 @@ namespace Game.Combat
                 var impact = new DamagePacket(damage.SourceActorId, damage.Amount, damage.DamageType,
                     damage.AttackId, damage.ProtectionSecondsOverride, closest.normal);
                 try { if (receiver != null) receiver.ApplyDamage(in impact); }
-                finally { Despawn(); }
+                finally { FinishFlight(closest.centroid-direction*.1f); }
                 return;
             }
             position += direction * distance;
             transform.position = new Vector3(position.x, position.y, 0);
             remaining -= step;
-            if (remaining <= 0) Despawn();
+            if (remaining <= 0) FinishFlight(position);
+        }
+        private void FinishFlight(Vector2 end)
+        {
+            bool arrow=request.Arrow;
+            int owner=request.OwnerActorId;
+            Despawn();
+            if(arrow) ArrowLanded?.Invoke(owner,end);
         }
         public void Despawn()
         {

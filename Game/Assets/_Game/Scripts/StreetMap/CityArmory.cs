@@ -11,6 +11,7 @@ namespace Game.StreetMap
         private sealed class Stock
         {
             internal CityFirearm Family;
+            internal CityBlade? Blade;
             internal GameObject Marker;
             internal GameObject SearchOutline;
             internal int Remaining;
@@ -37,10 +38,52 @@ namespace Game.StreetMap
                 Add(districtWeapon, entry + new Vector2(-3.4f, -1.3f), true);
                 AddPoliceCorpse(districtWeapon, screen.MapRooms[1].Center + new Vector2(1.6f, -3f));
             }
-            if (run.CurrentRequest.VisualPreview == CityVisualPreview.None) return;
+            if (run.CurrentRequest.VisualPreview == CityVisualPreview.None)
+            {
+                // One find in each selected safe entry. Never generate extra supply boxes.
+                int segment=run.CitySegmentIndex;
+                if(segment is 1 or 6 or 11)
+                    AddBlade((segment+run.CurrentRequest.Seed)%2==0?CityBlade.Katana:CityBlade.Hammer,entry+Vector2.left*2);
+                if(segment is 3 or 8 or 13)
+                {
+                    int choice=(int)(((uint)run.CurrentRequest.Seed%3+segment/5)%3);
+                    Add((CityFirearm)((int)CityFirearm.Rifle+choice),entry+Vector2.right*2,true);
+                }
+                return;
+            }
+            if(run.CurrentRequest.VisualPreview==CityVisualPreview.Training)
+            {
+                Add(CityFirearm.SubmachineGun,entry+new Vector2(-3,-1.2f),true);
+                Add(CityFirearm.Carbine,entry+new Vector2(-1.5f,-1.2f),true);
+                AddBlade(CityBlade.Katana,entry+new Vector2(-3,1));
+                AddBlade(CityBlade.Hammer,entry+new Vector2(-1.5f,1));
+                Add(CityFirearm.Rifle,entry+new Vector2(0,1),true);
+                Add(CityFirearm.Shotgun,entry+new Vector2(1.5f,1),true);
+                Add(CityFirearm.Bow,entry+new Vector2(3,1),true);
+            }
             Add(run.CityWeapon, entry + new Vector2(3.5f, -1.2f), false);
             for (int i = 1; i <= 3; i++)
                 Add(districtWeapon, screen.MapRooms[i].Center + new Vector2(1.1f, -4.6f), false);
+        }
+
+        internal static string Rarity(CityFirearm family)=>family switch
+        {
+            CityFirearm.SubmachineGun=>"необычное",
+            CityFirearm.Carbine or CityFirearm.Bow=>"редкое",
+            CityFirearm.Rifle or CityFirearm.Shotgun=>"эпическое",
+            _=>"обычное"
+        };
+
+        private static string BladeName(CityBlade kind) => kind switch
+        {
+            CityBlade.Katana=>"Катана", CityBlade.Hammer=>"Кувалда", _=>"Нож"
+        };
+
+        private void AddBlade(CityBlade kind,Vector2 point)
+        {
+            var marker=view.Tile(BladeName(kind),point,Vector2.one,Color.white,1);
+            CityIcons.Mark(marker,kind.ToString());
+            stock.Add(new Stock { Blade=kind,Marker=marker });
         }
 
         private void AddPoliceCorpse(CityFirearm family, Vector2 location)
@@ -57,6 +100,9 @@ namespace Game.StreetMap
         internal static string Name(CityFirearm family) => family switch
         {
             CityFirearm.Carbine => "Карабин",
+            CityFirearm.Rifle => "Автомат",
+            CityFirearm.Shotgun => "Дробовик",
+            CityFirearm.Bow => "Лук",
             CityFirearm.SubmachineGun => "Пистолет-пулемёт",
             _ => "Пистолет"
         };
@@ -64,6 +110,9 @@ namespace Game.StreetMap
         internal static string Ammo(CityFirearm family) => family switch
         {
             CityFirearm.Carbine => "5,56 мм",
+            CityFirearm.Rifle => "7,62 мм",
+            CityFirearm.Shotgun => "Дробь",
+            CityFirearm.Bow => "Стрелы",
             CityFirearm.SubmachineGun => ".45",
             _ => "9 мм"
         };
@@ -72,9 +121,10 @@ namespace Game.StreetMap
             bool cityPistol = false, int? magazine = null)
         {
             var marker = view.Tile(weapon ? Name(family, cityPistol) : (rounds.HasValue ? "Патроны · " : "Ящик · ") + Ammo(family), position,
-                weapon ? new Vector2(.92f,.42f) : new Vector2(.55f,.42f),
+                weapon ? Vector2.one : Vector2.one*.55f,
                 weapon ? new Color(.88f,.67f,.33f) : new Color(.43f,.57f,.40f), 1);
-            if(!weapon) Game.UI.CityIcons.Mark(marker,"Ammo");
+            CityIcons.Mark(marker,weapon ? (family==CityFirearm.Pistol?"Gun":family.ToString()) :
+                family==CityFirearm.Bow?"Arrow":"Ammo");
             if (rounds.HasValue)
                 view.Outline("Контур патронов", position, new Vector2(.55f,.42f)).transform.SetParent(marker.transform, true);
             stock.Add(new Stock { Family = family, Marker = marker, Weapon = weapon, CityPistol = cityPistol, Magazine = magazine,
@@ -105,8 +155,12 @@ namespace Game.StreetMap
         {
             var item = Nearby(position);
             if (item == null) return null;
+            if(item.Blade.HasValue) return "E · "+BladeName(item.Blade.Value)+" · "+(item.Blade.Value switch
+            {
+                CityBlade.Katana=>"редкое · комбо", CityBlade.Hammer=>"эпическое · оглушение", _=>"обычное"
+            });
             if (item.SearchOutline != null) return "E · Обыскать полицейского";
-            return item.Weapon ? "E · Взять " + Name(item.Family, item.CityPistol) : item.Family == run.CityWeapon
+            return item.Weapon ? "E · " + Name(item.Family, item.CityPistol)+" · "+Rarity(item.Family) : item.Family == run.CityWeapon
                 ? "E · Подобрать патроны " + Ammo(item.Family)
                 : "E · В рюкзак · Патроны " + Ammo(item.Family);
         }
@@ -116,7 +170,17 @@ namespace Game.StreetMap
             notice = null;
             var item = Nearby(position);
             if (item == null) return false;
-            if (item.Weapon)
+            if(item.Blade.HasValue)
+            {
+                var old=run.CityMelee;
+                view.EquipBlade(item.Blade.Value);
+                item.Marker.SetActive(false);
+                stock.Remove(item);
+                AddBlade(old,item.Marker.transform.position);
+                screen.Feedback?.Play(CityCue.Pickup);
+                notice=BladeName(run.CityMelee)+" · Q";
+            }
+            else if (item.Weapon)
             {
                 var previous = screen.Player.ReadSnapshot();
                 var previousFamily = run.CityWeapon;
@@ -135,7 +199,7 @@ namespace Game.StreetMap
                         DropAmmo(previousFamily, AmmoDropPosition(drop, position), previous.ReserveAmmo - stored);
                 }
                 screen.Feedback?.Play(CityCue.Pickup);
-                notice = Name(item.Family, item.CityPistol) + " · " + Ammo(item.Family);
+                notice = item.Family==CityFirearm.Bow?"Лук · удерживай и отпусти атаку":Name(item.Family, item.CityPistol) + " · " + Ammo(item.Family);
             }
             else if (item.SearchOutline != null)
             {
@@ -153,7 +217,7 @@ namespace Game.StreetMap
                 bool toBackpack = run.CityWeapon != item.Family;
                 int added = toBackpack ? run.CityAmmo.Store(item.Family, item.Remaining) : screen.Player.TryAddReserve(item.Remaining);
                 item.Remaining -= added;
-                if (item.Remaining == 0) item.Marker.SetActive(false);
+                if (item.Remaining == 0) { item.Marker.SetActive(false); stock.Remove(item); }
                 notice = added > 0 ? $"{Ammo(item.Family)} · +{added}" + (toBackpack ? " в рюкзак" : "") :
                     toBackpack ? "В рюкзаке нет места для патронов" : "Резерв патронов полон";
                 if (added > 0) screen.Feedback?.Play(CityCue.Pickup);

@@ -36,7 +36,8 @@ namespace Game.AI
         {
             var normal = packet.ProjectileHitNormal ?? ToHero.normalized;
             if (Shield <= 0 || Vector2.Dot(facing,normal) <= 0) return base.AdjustDamage(in packet);
-            Shield = Mathf.Max(0, Shield - packet.Amount);
+            float multiplier=packet.DamageType is DamageType.Piercing or DamageType.Crush?1.5f:1f;
+            Shield = Mathf.Max(0, Shield - packet.Amount*multiplier);
             if (visor != null) visor.enabled = Shield > 0;
             return 0;
         }

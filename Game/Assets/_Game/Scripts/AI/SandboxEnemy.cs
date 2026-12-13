@@ -113,7 +113,7 @@ namespace Game.AI
             if (arm == null)
             {
                 var skin = GetComponent<SpriteRenderer>();
-                if (skin == null || skin.sprite == null) return;
+                if (skin == null || skin.sprite == null || skin.forceRenderingOff) return;
                 arm = new GameObject("Melee arm").AddComponent<SpriteRenderer>();
                 arm.transform.SetParent(transform, false); arm.sprite = skin.sprite;
                 arm.color = new Color(1f, .65f, .15f); arm.sortingOrder = skin.sortingOrder + 1;
@@ -129,6 +129,7 @@ namespace Game.AI
             body.linearVelocity = Vector2.zero;
             if (IsDead || player == null || !player.gameObject.activeInHierarchy || playerHealth == null || !playerHealth.isActiveAndEnabled || playerHealth.IsDead)
             { ResetAttack(); if (perception != null) perception.ResetMemory(); return; }
+            if(perception!=null && perception.Stunned) return;
             bool sensing = perception != null;
             if (sensing && !perception.Tick(player, playerHealth, Time.fixedDeltaTime)) { ResetAttack(); return; }
             Vector2 pursuit = sensing ? perception.PursuitPosition : (Vector2)player.position;

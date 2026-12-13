@@ -1,4 +1,5 @@
 using Game.Actors;
+using Game.Combat;
 using Game.AI;
 using Game.Contracts;
 using Game.Core;
@@ -8,16 +9,29 @@ using UnityEngine.UI;
 
 namespace Game.UI
 {
-    internal enum CityCue { Hit, Hurt, Empty, Reload, Pickup, Warning, Victory, Evacuation, Siren, Ice, Flock, Sludge }
+    internal enum CityCue { Hit, Hurt, Empty, Reload, Pickup, Warning, Victory, Evacuation, Siren, Ice, Flock, Sludge, Twang, Scatter, Rifle, Steel, Thud }
 
     internal sealed class CityFeedback : MonoBehaviour
     {
         private const int SampleRate = 22050;
-        private static readonly AudioClip[] Clips = new AudioClip[12];
-        private readonly double[] nextCue = new double[12];
+        private static readonly AudioClip[] Clips = new AudioClip[(int)CityCue.Thud+1];
+        private readonly double[] nextCue = new double[Clips.Length];
         private AudioSource source;
         private PlayerCombatFacade hero;
         private ActorMotor2D motor;
+        private WeaponController weapon;
+        private void Shot(WeaponController who,Vector2 point)
+        {
+            if(who!=weapon) return;
+            if(who.Family==CityFirearm.Bow) Play(CityCue.Twang);
+            if(who.Family==CityFirearm.Shotgun) Play(CityCue.Scatter);
+            if(who.Family==CityFirearm.Rifle) Play(CityCue.Rifle);
+        }
+        private void Swing()
+        {
+            if(weapon.Blade==CityBlade.Katana) Play(CityCue.Steel);
+            if(weapon.Blade==CityBlade.Hammer) Play(CityCue.Thud);
+        }
         private CombatSnapshot previous;
         private Image resultFade;
         private float fadeRemaining;
@@ -25,6 +39,9 @@ namespace Game.UI
         internal void Bind(PlayerCombatFacade player)
         {
             hero = player;
+            weapon=hero.GetComponent<WeaponController>();
+            if(weapon!=null) weapon.Struck+=Swing;
+            WeaponController.Fired+=Shot;
             if (!Application.isBatchMode && Camera.main != null && FindFirstObjectByType<AudioListener>() == null)
                 Camera.main.gameObject.AddComponent<AudioListener>();
             motor = hero.GetComponent<ActorMotor2D>();
@@ -106,6 +123,11 @@ namespace Game.UI
         {
             var (seconds, low, high, noise, beats) = cue switch
             {
+                CityCue.Twang => (.22f,640f,175f,.13f,1),
+                CityCue.Scatter => (.28f,132f,38f,.76f,1),
+                CityCue.Rifle => (.10f,250f,84f,.72f,1),
+                CityCue.Steel => (.15f,1840f,640f,.46f,1),
+                CityCue.Thud => (.25f,125f,38f,.4f,1),
                 CityCue.Hit => (.12f, 165f, 75f, .65f, 1),
                 CityCue.Hurt => (.23f, 91f, 45f, .34f, 1),
                 CityCue.Empty => (.09f, 1250f, 240f, .78f, 1),
@@ -144,6 +166,8 @@ namespace Game.UI
         {
             if (hero != null) hero.Changed -= OnCombatChanged;
             if (motor != null) motor.CommandSampled -= OnCommand;
+            WeaponController.Fired-=Shot;
+            if(weapon!=null) weapon.Struck-=Swing;
             DamageReceiver.Hit -= OnHit;
             EliteEnemy.WarningStarted -= OnWarning;
         }

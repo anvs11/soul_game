@@ -63,11 +63,14 @@ namespace Game.Actors
             var adjusted = adjustment == null ? packet : new DamagePacket(packet.SourceActorId,
                 adjustment.AdjustDamage(in packet), packet.DamageType, packet.AttackId, packet.ProtectionSecondsOverride,
                 packet.ProjectileHitNormal);
+            if (Armor>0 && adjusted.DamageType is DamageType.Piercing or DamageType.Crush)
+                adjusted = new DamagePacket(packet.SourceActorId, adjusted.Amount + Mathf.Min(Armor,adjusted.Amount*.5f),
+                    adjusted.DamageType,packet.AttackId,packet.ProtectionSecondsOverride,packet.ProjectileHitNormal);
             var result = State.ApplyDamage(in adjusted);
             if (!result.Applied) return result;
             protectedUntil = Time.timeAsDouble + (packet.ProtectionSecondsOverride ?? protectionSeconds);
-            if (packet.DamageType == DamageType.Fire && !result.Killed)
-                (GetComponent<CityBurn>() ?? gameObject.AddComponent<CityBurn>()).Ignite(packet.SourceActorId);
+            if ((packet.DamageType is DamageType.Fire or DamageType.Toxic) && !result.Killed)
+                (GetComponent<CityBurn>() ?? gameObject.AddComponent<CityBurn>()).Ignite(packet.SourceActorId,packet.DamageType==DamageType.Toxic);
             LastSource = packet.SourceActorId;
             DamageApplied?.Invoke(result);
             Hit?.Invoke(this);

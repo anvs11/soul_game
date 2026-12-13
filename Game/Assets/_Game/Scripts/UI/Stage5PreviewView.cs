@@ -43,7 +43,7 @@ namespace Game.UI
             supplyPanel = Panel("Аптечки", safe);
             Icon(supplyPanel,CityIcons.Get("Health"),new Vector2(-185,118),36);
             supplyTitle = Label("Найденное снабжение", supplyPanel, Vector2.up * 118, new Vector2(420, 40), 24);
-            ammoLabel = Label("Патроны в рюкзаке", supplyPanel, Vector2.up * 76, new Vector2(420, 45), 18);
+            ammoLabel = Label("Патроны в рюкзаке", supplyPanel, Vector2.up * 74, new Vector2(460, 62), 16);
             applyMedkit = Button("Применить · Tab", supplyPanel, Vector2.up * 18, apply);
             storeMedkit = Button("В рюкзак · E", supplyPanel, Vector2.down * 36, store);
             supplySecondaryLabel = storeMedkit.GetComponentInChildren<Text>();

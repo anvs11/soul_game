@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Game.Contracts;
 using Game.Core;
+using Game.Combat;
 
 namespace Game.Progression
 {
@@ -38,6 +39,45 @@ namespace Game.Progression
                 ? new[] { homeOffer } : null,
             profile?.selectedWeaponId, profile?.completedRegionIds, profile?.revision ?? 0);
 
+        internal static int ModulePrice(string id) => id switch
+        {
+            "mod-Handling"=>25, "mod-Fire"=>35, "mod-Piercing"=>45, "mod-Toxic"=>60, _=>0
+        };
+
+        internal CityModule SelectedModule
+        {
+            get
+            {
+                if(profile!=null)
+                    foreach(var id in profile.unlockedIds)
+                        if(id.StartsWith("active-mod-",StringComparison.Ordinal) &&
+                            ModulePrice(id.Substring(7))>0 && profile.unlockedIds.Contains(id.Substring(7)) &&
+                            Enum.TryParse<CityModule>(id.Substring(11),out var value)) return value;
+                return CityModule.Standard;
+            }
+        }
+
+        private static void Activate(ProfileData data,string id)
+        {
+            var ids=data.unlockedIds.Where(x=>!x.StartsWith("active-mod-",StringComparison.Ordinal));
+            data.unlockedIds=(id==null?ids:ids.Append("active-"+id)).ToArray();
+        }
+
+        internal ProgressionResult SelectModule(CityModule module) =>
+            Execute(new ProgressionCommandKey(null,Guid.NewGuid().ToString("N")),nameof(SelectModule),module.ToString(),()=>
+            {
+                var unavailable=EnsureWritableProfile();
+                if(unavailable.HasValue) return unavailable.Value;
+                if(run!=null || profile.activeRun.Exists) return Reject(ProgressionFailure.WrongPhase);
+                string id=module==CityModule.Standard?null:"mod-"+module;
+                if(id!=null && (ModulePrice(id)==0 || !profile.unlockedIds.Contains(id)))
+                    return Reject(ProgressionFailure.UnknownTarget);
+                if(module==SelectedModule) return Replayed;
+                var next=profile.Copy();
+                Activate(next,id);
+                return CommitProfile(next);
+            },home:true);
+
         public ProgressionResult BuyHomeUnlock(ProgressionCommandKey key, string offerId) =>
             Execute(key, nameof(BuyHomeUnlock), offerId, () =>
             {
@@ -48,9 +88,10 @@ namespace Game.Progression
                         return purchase.offerId == offerId ? Replayed : Reject(ProgressionFailure.Conflict);
                 if (run != null || profile.activeRun.Exists) return Reject(ProgressionFailure.WrongPhase);
                 bool armor = offerId == ArmorUpgradeId;
-                if (!armor && offerId != homeOffer.OfferId) return Reject(ProgressionFailure.UnknownTarget);
-                string unlockId = armor ? ArmorUpgradeId : homeOffer.UnlockId;
-                int price = armor ? ArmorUpgradePrice : homeOffer.PriceCrystals;
+                int modulePrice=ModulePrice(offerId);
+                if (!armor && modulePrice==0 && offerId != homeOffer.OfferId) return Reject(ProgressionFailure.UnknownTarget);
+                string unlockId = modulePrice>0 ? offerId : armor ? ArmorUpgradeId : homeOffer.UnlockId;
+                int price = modulePrice>0 ? modulePrice : armor ? ArmorUpgradePrice : homeOffer.PriceCrystals;
                 if (profile.unlockedIds.Contains(unlockId)) return Reject(ProgressionFailure.AlreadyPurchased);
                 if (profile.confirmedCrystals < price)
                     return Reject(ProgressionFailure.InsufficientCrystals);
@@ -58,7 +99,8 @@ namespace Game.Progression
                 var next = profile.Copy();
                 next.confirmedCrystals -= price;
                 next.unlockedIds = next.unlockedIds.Append(unlockId).ToArray();
-                if (!armor) next.selectedWeaponId = unlockId;
+                if(modulePrice>0) Activate(next,offerId);
+                else if (!armor) next.selectedWeaponId = unlockId;
                 next.homePurchases = next.homePurchases.Append(new HomePurchaseReceipt
                 {
                     actionId = key.ActionId,

@@ -7,6 +7,7 @@ using Game.Combat;
 using Game.Core;
 using Game.Encounters;
 using Game.Progression;
+using ProgressionFailure=Game.Contracts.ProgressionFailure;
 using System.Linq;
 using Game.Input;
 using Game.StreetMap;
@@ -118,6 +119,11 @@ namespace Game.Tests
             yield return null;
             Assert.IsTrue(home.GetComponentsInChildren<Text>().Any(t=>t.text.Contains("магазин 8 → 10")));
             CaptureShelter(walk,"bench");
+            Named("Модули CITY").onClick.Invoke();
+            yield return null;
+            CaptureShelter(walk,"modules");
+            Named("Огонь · 35 кр.").onClick.Invoke();
+            Named("Назад к верстаку").onClick.Invoke();
             Named("Открыть городской пистолет · 20").onClick.Invoke();
             Named("Назад к верстаку").onClick.Invoke();
             Assert.AreEqual(100,run.Stage5.Session.Snapshot.Profile.ConfirmedCrystals);
@@ -1680,6 +1686,154 @@ namespace Game.Tests
         }
 
         [UnityTest]
+        public IEnumerator CityArsenal_ModulePersistsAndSwitchesWithoutDoubleCharge()
+        {
+            string folder=CityTestDirectory();
+            Assert.AreEqual(SaveWriteStatus.Saved,new JsonSaveRepository(folder).TryCommit(0,
+                new ProfileData{revision=1,confirmedCrystals=100}));
+            var runtime=new Stage5Runtime(folder);
+            Assert.AreEqual(ProgressionFailure.None,runtime.Buy("mod-Toxic").Failure);
+            runtime=new Stage5Runtime(folder);
+            Assert.AreEqual(CityModule.Toxic,runtime.Session.SelectedModule);
+            Assert.AreEqual(40,runtime.Session.Snapshot.Profile.ConfirmedCrystals);
+            Assert.AreEqual(ProgressionFailure.UnknownTarget,runtime.Session.SelectModule(CityModule.Fire).Failure);
+            Assert.AreEqual(ProgressionFailure.None,runtime.Session.SelectModule(CityModule.Standard).Failure);
+            Assert.AreEqual(CityModule.Standard,new Stage5Runtime(folder).Session.SelectedModule);
+            Assert.AreEqual(ProgressionFailure.None,runtime.Session.SelectModule(CityModule.Toxic).Failure);
+            Assert.AreEqual(40,runtime.Session.Snapshot.Profile.ConfirmedCrystals);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator CityArsenal_TrainingSwapsComboHammerPelletsAndRelease()
+        {
+            var run=boot.Coordinator;
+            yield return StartVisualPreview("Арсенал и прыгун");
+            var map=Object.FindFirstObjectByType<StreetMapScreen>();
+            var hero=map.Player;
+            var input=SetSewerTestInput(hero);
+            var body=hero.GetComponent<Rigidbody2D>();
+            var w=hero.GetComponent<WeaponController>();
+            var entry=map.MapRooms[0].Center;
+            CaptureCity(entry,"arsenal",3.2f);
+            void Take(float x,float y=1)
+            {
+                Park(body,entry+new Vector2(x,y));
+                map.TryExit();
+            }
+            Take(-3);
+            Assert.AreEqual(CityBlade.Katana,w.Blade);
+            Take(-3);
+            Assert.AreEqual(CityBlade.Knife,w.Blade);
+            Take(-3);
+            input.Switch=true;
+            yield return null;
+            input.Switch=false;
+            int swings=0;
+            w.Struck+=()=>swings++;
+            input.Attack=true;
+            yield return Until(()=>swings==3);
+            input.Attack=false;
+            Assert.AreEqual(3,w.Combo);
+            CaptureCity(body.position+Vector2.up*.25f,"katana",1.65f,640);
+            Assert.LessOrEqual(w.State.Stamina,47);
+            yield return new WaitForSeconds(.51f);
+            Take(-1.5f);
+            Assert.AreEqual(CityBlade.Hammer,w.Blade);
+            input.Attack=true;
+            yield return null;
+            input.Attack=false;
+            Assert.Greater(w.Windup,0);
+            CaptureCity(body.position+Vector2.up*.25f,"hammer",1.65f,640);
+            Assert.AreEqual(3,swings);
+            yield return Until(()=>swings==4);
+            Take(0);
+            Assert.AreEqual(CityFirearm.Rifle,w.Family);
+            Assert.AreEqual(CityBlade.Hammer,w.Blade);
+            Assert.AreEqual(30,w.State.Magazine);
+            input.Switch=true;
+            yield return null;
+            input.Switch=false;
+            input.Attack=true;
+            yield return Until(()=>w.State.Magazine<=27);
+            CaptureCity(body.position+Vector2.up*.25f,"rifle",1.65f,640);
+            input.Attack=false;
+            Take(1.5f);
+            Assert.AreEqual(CityFirearm.Shotgun,w.Family);
+            var pool=hero.GetComponent<ProjectilePool>();
+            yield return new WaitForSeconds(1.1f);
+            input.Attack=true;
+            yield return null;
+            input.Attack=false;
+            Assert.AreEqual(5,w.State.Magazine);
+            Assert.AreEqual(5,pool.ActiveCount);
+            yield return new WaitForSeconds(.12f);
+            CaptureCity(body.position+Vector2.down*.8f,"shotgun",2.4f,640);
+            Take(3);
+            Assert.AreEqual(CityFirearm.Bow,w.Family);
+            input.Attack=true;
+            yield return new WaitForSeconds(.92f);
+            Assert.AreEqual(1,w.State.Magazine);
+            Assert.AreEqual(1,w.DrawStrength);
+            CaptureCity(body.position+Vector2.up*.25f,"bow",1.65f,640);
+            input.Attack=false;
+            yield return null;
+            Assert.AreEqual(0,w.State.Magazine);
+            yield return Until(()=>GameObject.Find("Патроны · Стрелы")!=null);
+            Park(body,GameObject.Find("Патроны · Стрелы").transform.position);
+            int before=w.State.ReserveAmmo+w.State.Magazine;
+            map.TryExit();
+            Assert.AreEqual(before+1,w.State.ReserveAmmo+w.State.Magazine);
+            Assert.LessOrEqual(run.CityAmmo.Packs,4);
+            map.Leave();
+            yield return Until(()=>run.Phase==RunPhase.Home);
+        }
+
+        [UnityTest]
+        public IEnumerator CityArsenal_CloseUpJumpAndDodge()
+        {
+            yield return StartVisualPreview("Арсенал и прыгун");
+            var map=Object.FindFirstObjectByType<StreetMapScreen>();
+            var hero=map.Player;
+            var body=hero.GetComponent<Rigidbody2D>();
+            var center=map.MapRooms[1].Center;
+            var dodge=hero.GetComponent<PlayerDodgeController>();
+            SetSewerTestInput(hero);
+            Park(body,center+Vector2.right*1.3f);
+            yield return Until(()=>map.Rooms[0].State.AliveCount==6);
+            var jumper=Object.FindObjectsByType<JumpingEnemy>(FindObjectsSortMode.None).Single();
+            Assert.AreEqual(2,Object.FindObjectsByType<ShootingEnemy>(FindObjectsSortMode.None).Length);
+            Assert.AreEqual(3,Object.FindObjectsByType<SandboxEnemy>(FindObjectsSortMode.None).Length);
+            foreach(var e in Object.FindObjectsByType<EnemyPerception>(FindObjectsSortMode.None))
+                if(e.gameObject!=jumper.gameObject)e.Stun(5);
+            Park(jumper.GetComponent<Rigidbody2D>(),center+Vector2.left*1.7f);
+            float previous=Time.captureDeltaTime;
+            bool rolled=false,landed=false;
+            try
+            {
+                Time.captureDeltaTime=.025f;
+                yield return Until(()=>jumper.Phase==JumpingEnemy.AttackPhase.Windup);
+                var locked=jumper.LandingPoint;
+                int contacts=0;
+                hero.GetComponent<DamageReceiver>().DamageApplied+=_=>contacts++;
+                for(int frame=0;frame<64;frame++)
+                {
+                    if(frame==22) rolled=dodge.TryRequestDodge(Vector2.right);
+                    yield return null;
+                    landed|=jumper.Phase==JumpingEnemy.AttackPhase.Recovery;
+                    if(!landed)Assert.AreEqual(locked,jumper.LandingPoint);
+                    CaptureCity(center+new Vector2(.9f,.61f),"jump-"+frame.ToString("D2"),2.4f,768);
+                    if(frame>=18 && frame<36)CaptureCity(center+new Vector2(2.5f,.35f),"roll-"+(frame-18).ToString("D2"),1.32f,640);
+                }
+                Assert.IsTrue(rolled && landed);
+                Assert.AreEqual(0,contacts);
+            }
+            finally { Time.captureDeltaTime=previous; }
+            map.Leave();
+            yield return Until(()=>boot.Coordinator.Phase==RunPhase.Home);
+        }
+
+        [UnityTest]
         public IEnumerator CityArt_MotionInStreetBattle()
         {
             var run=boot.Coordinator;
@@ -1712,7 +1866,7 @@ namespace Game.Tests
                     if(frame==48) dodge.TryRequestDodge(Vector2.up);
                     yield return null;
                     rolled|=dodge.IsDodging;
-                    CaptureCity(center+Vector2.up,"motion-"+frame.ToString("D2"),4.1f,640);
+                    CaptureCity(Vector2.Lerp(center,body.position,.65f)+Vector2.up*.55f,"motion-"+frame.ToString("D2"),4.1f,640);
                 }
                 Assert.IsTrue(rolled);
                 Assert.Less(Vector3.Distance(bounds,hero.GetComponent<Collider2D>().bounds.size),.0001f);

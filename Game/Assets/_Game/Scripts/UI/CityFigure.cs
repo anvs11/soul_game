@@ -12,6 +12,98 @@ namespace Game.UI
         private static readonly Dictionary<(int,int,int,int,int),Sprite> Frames = new();
         internal static int Face(Vector2 v) => Mathf.Abs(v.x)>Mathf.Abs(v.y) ? (v.x<0?-1:1) : v.y>0?2:0;
 
+        private static readonly Sprite[] rings=new Sprite[21];
+        internal static Sprite Ring(float progress)
+        {
+            int frame=Mathf.Clamp(Mathf.RoundToInt(progress*20),0,20);
+            if(rings[frame]!=null) return rings[frame];
+            var p=new CityPixels(97,97);
+            p.Oval(48,48,48,48,0xb7312b,78);
+            int radius=3+frame*2;
+            for(int i=0;i<360;i++)
+            {
+                float a=i*Mathf.Deg2Rad;
+                int x(int r)=>48+Mathf.RoundToInt(Mathf.Cos(a)*r);
+                int y(int r)=>48+Mathf.RoundToInt(Mathf.Sin(a)*r);
+                p.Box(x(47)-1,y(47)-1,3,3,0xff663c);
+                if(i%45<34) p.Box(x(45),y(45),1,1,0xffdfa0);
+                p.Box(x(radius)-1,y(radius)-1,2,2,0xffb74b);
+            }
+            return rings[frame]=p.Unit("CITY Landing "+frame);
+        }
+
+        // Head, shoulder, bent knees and boots follow separate tracks around the hips.
+        private static readonly (int x,int y,int kx,int ky,int fx,int fy)[] tumble={
+            (20,28,21,9,10,3),(22,20,16,10,6,6),(22,12,10,16,6,22),
+            (14,10,12,23,21,25),(9,12,21,17,26,10),(10,18,21,9,24,4),(16,28,20,10,21,3)
+        };
+        internal static Sprite Roll(int step,int direction)
+        {
+            int face=Mathf.Abs(direction);
+            var key=(-1,face,step,10,0);
+            if(Frames.TryGetValue(key,out var sprite) && sprite!=null) return sprite;
+            var p=new CityPixels(32,48);
+            const int ink=0x171724,coat=0x329d87,hair=0x35434d;
+            var (x,y,kx,ky,fx,fy)=tumble[step];
+            bool side=face==1;
+            if(!side)
+            {
+                x=16; kx=21; fx=22;
+                if(face==2 && step is 2 or 3 or 4) { y=28; ky=12; fy=6; }
+            }
+            p.Oval(15,16,11,11,ink); p.Oval(15,16,10,10,coat);
+            p.Frame(x>16?3:16,11,13,12,0x714338,ink,0xbd8452);
+            for(int i=0;i<2;i++)
+            {
+                int dx=i==0?0:side?-3:-12;
+                p.Line(kx+dx-3,ky-3,fx-kx,fy-ky,ink,7);
+                p.Line(kx+dx-2,ky-2,fx-kx,fy-ky,0x434054,5);
+                p.Frame(fx+dx-4,fy-2,9,6,0x65443a);
+            }
+            p.Oval(x,y,10,10,ink); p.Oval(x,y,9,9,hair);
+            bool show=side?step!=3:face==0?step<2||step>4:step==3;
+            if(show)
+            {
+                int sign=step<3?1:-1;
+                int sx=side?x+sign*3:x;
+                int sy=y+(step is 2 or 4?2:-2);
+                p.Frame(sx-6,sy-5,13,10,0xf2bc76,ink,0xc17a45);
+                p.Box(sx+(side?sign*3:-4),sy,2,3,ink);
+                if(!side)p.Box(sx+3,sy,2,3,ink);
+                p.Box(sx-5,sy-4,11,2,0xa9473d);
+            }
+            p.Box(x-5,y+6,8,2,0x71858c);
+            p.Box(x+4,y+4,3,3,0xffcb68);
+            p.Frame(9,8,9,9,coat,ink,0x78bda9);
+            p.Frame(14,7,7,6,0xf2bc76);
+            return Frames[key]=p.Unit("CITY Roll "+key);
+        }
+
+        private static readonly Sprite[] dust=new Sprite[16];
+        internal static Sprite Dust(float progress,bool shock)
+        {
+            int t=Mathf.Clamp((int)(progress*8),0,7);
+            int id=t+(shock?8:0);
+            if(dust[id]!=null)return dust[id];
+            var p=new CityPixels(97,97);
+            int r=10+t*5;
+            if(shock)
+                for(int i=0;i<360;i+=2)
+                {
+                    if(i%60>48)continue;
+                    float a=i*Mathf.Deg2Rad;
+                    p.Box(47+(int)(r*Mathf.Cos(a)),47+(int)(r*Mathf.Sin(a)),2,2,0xffdd9d);
+                }
+            for(int i=0;i<(shock?17:6);i++)
+            {
+                float a=i*2.4f;
+                int x=48+(int)((r-i%6)*Mathf.Cos(a)), y=48+(int)(r*Mathf.Sin(a)*(shock?1f:.38f));
+                p.Oval(x,y,5-t/2,4-t/2,0xe6c698,172);
+                p.Box(x,y+5,2,2,0xffefcb);
+            }
+            return dust[id]=p.Unit("CITY Dust "+id);
+        }
+
         internal static Sprite Draw(int district,int direction,int step,int reach=0,int role=0)
         {
             int face=Mathf.Abs(direction);
@@ -22,14 +114,22 @@ namespace Game.UI
             bool undead=district>=0, side=face==1, back=face==2;
             int coat=district switch {-2=>0xbd7740,-3=>0x69598c,-4=>0x97633d,0=>0xa46443,1=>0xad4643,2=>0x7294a9,3=>0x857633,_=>0x329d87};
             int skin=undead?0x8cb383:0xf2bc76, shade=undead?0x547669:0xba6746;
+            bool heavy=role==2, airborne=heavy&&reach==3;
             int x=16+(undead?(side?3:-1):0), y=step==0?0:1;
+            if(heavy) y+=airborne?3:reach==-2?-5:reach==-1?-3:0;
             for(int i=-1;i<=1;i+=2)
             {
                 int foot=16+i*(side?2+step*6:5), lift=Mathf.Max(0,step*i)*(undead&&i<0?1:5);
-                p.Frame(foot-4,lift+1,8,12,0x353547,ink,0x73717b);
+                if(heavy)
+                {
+                    if(airborne){ lift=7; foot-=side?3:0; }
+                    p.Frame(foot-5,lift+1,11,14,0x373542,ink,0x837579);
+                    if(airborne)p.Box(foot-4,lift+2,8,2,0xa67952);
+                }
+                else p.Frame(foot-4,lift+1,8,12,0x353547,ink,0x73717b);
                 p.Box(foot-3,lift+2,6,3,0x59423c);
             }
-            int width=(side?7:undead?8:9)-(role==2?2:0);
+            int width=heavy?(side?10:11):(side?7:undead?8:9);
             p.Frame(16-width,9+y,width*2+1,18,coat,ink,0x8ec0ac);
             p.Box(17-width,10+y,3,15,0x284452);
             p.Box(16-width,10+y,width*2,3,0x442f36);
@@ -39,7 +139,7 @@ namespace Game.UI
                 p.Box(11,13+y,2,11,0x403640); p.Box(20,13+y,2,11,0x403640);
                 p.Box(15,13+y,2,9,0xc0ad76);
             }
-            int neck=y+(undead?-3+step:0);
+            int neck=y+(undead?-3+step:0)-(heavy?3:0);
             p.Frame(x-8,20+neck,17,6,undead?0x732f39:0x985139);
             p.Box(x-6,24+neck,13,1,0xe68c4e);
             p.Oval(x,32+neck,10,10,ink);
@@ -90,7 +190,8 @@ namespace Game.UI
             {
                 p.Frame(x-10,34+neck,21,5,0xa63854,ink,0xff816c);
                 p.Line(x-10,36+neck,-5,-5,0xc53359,3);
-                p.Frame(7,19+y,18,5,0xaa2d4d,ink,0xf96854);
+                p.Frame(5,14+y,22,5,0xaa2d4d,ink,0xf96854);
+                p.Box(8,12+y,16,2,0x6a313f);
             }
             for(int i=-1;i<=1;i+=2)
             {
@@ -98,6 +199,18 @@ namespace Game.UI
                 int a=side?16:16+i*(width+2), b=20+y;
                 int handX=side?Mathf.Clamp(a+(undead?7:0)-step*5+reach*7,4,28):a+i*reach;
                 int handY=b-(undead?5:8)+step*i*(undead?2:4)+reach*(back?6:side?5:-4);
+                if(heavy)
+                {
+                    a=side?14:16+10*i;
+                    handX=side?(airborne?27:reach<0?8:21):16+11*i;
+                    handY=airborne?19:reach<0?6:11+step*i;
+                    p.Oval(a,b,6,6,ink);p.Oval(a,b,5,5,coat);
+                    p.Line(a-5,b-5,handX-a,handY-b,ink,11);
+                    p.Line(a-4,b-4,handX-a,handY-b,0x8e433b,9);
+                    p.Frame(handX-5,handY-5,11,11,skin,ink,shade);
+                    p.Box(handX-3,handY-3,6,2,0x496450);
+                    continue;
+                }
                 p.Line(a-3,b-3,handX-a,handY-b,ink,7);
                 p.Line(a-2,b-2,handX-a,handY-b,coat,5);
                 p.Frame(handX-3,handY-3,7,7,skin,ink,shade);
@@ -130,7 +243,10 @@ namespace Game.UI
         private int district, direction;
         private float hurtUntil, actionUntil, fallenAt=-1, stride;
         private float movingUntil;
-
+        private SpriteRenderer dust,trim;
+        private bool wasRolling;
+        private float dustAt=-1;
+        private Vector3 dustPoint;
         internal void Bind(int zone,Transform hero=null)
         {
             district=zone;
@@ -147,10 +263,11 @@ namespace Game.UI
             original.forceRenderingOff=true; // map construction still reads the original unit tile
             // Keep the hero above the crowd and below translucent foreground cover.
             face=Layer("CITY Body",zone<0?3:0);
+            if(weapon!=null || jumper!=null) { dust=Layer("CITY Dust",-1); dust.enabled=false; }
             shadow=Layer("CITY Shadow",-2);
             shadow.sprite=CityIcons.Get("Shadow");
             shadow.transform.localPosition=Vector3.down*.54f;
-            shadow.transform.localScale=new Vector3(1.35f,.48f,1);
+            shadow.transform.localScale=jumper!=null?new Vector3(1.8f,.64f,1):new Vector3(1.35f,.48f,1);
             impact=Layer("CITY Impact",5);
             impact.sprite=CityIcons.Get("Spark");
             impact.enabled=false;
@@ -158,6 +275,11 @@ namespace Game.UI
             if(weapon!=null)
             {
                 tool=Layer("CITY Hand",1);
+                trim=Layer("CITY Module",2);
+                trim.transform.SetParent(tool.transform,false);
+                trim.sprite=CityActorArt.Solid;
+                trim.transform.localScale=new Vector3(.13f,.18f,1);
+                trim.transform.localPosition=Vector3.left*.21f;
                 weapon.Struck+=Strike;
             }
             last=transform.position;
@@ -208,25 +330,51 @@ namespace Game.UI
             bool attack=t<actionUntil || prepare || swing || warn;
             Vector2 aim=weapon!=null?weapon.AimDirection:target!=null?(Vector2)target.position-pos:Vector2.zero;
             if(rolling) direction=CityFigure.Face(dodge.Direction);
-            else if(attack) direction=CityFigure.Face(aim);
+            else if(attack || weapon!=null && aim.sqrMagnitude>.001f) direction=CityFigure.Face(aim);
             else if(delta.sqrMagnitude>.000001f) direction=CityFigure.Face(delta);
             bool walking=t<movingUntil&&!dead&&!rolling;
             int phase=(int)(stride*5)%6;
             int step=!walking?0:district<0?(phase%3==0?0:phase<3?1:-1):phase<3?1:phase==4?-1:0;
-            face.sprite=CityFigure.Draw(district,direction,step,attack&&!dead?(prepare?-1:1):0,role);
+            bool flying=jumper!=null && jumper.Phase==JumpingEnemy.AttackPhase.Dash;
+            float recovery=jumper!=null?jumper.RestElapsed:-1;
+            if(flying || (warn && jumper!=null)) direction=CityFigure.Face(jumper.DashDirection);
+            int pose=flying?3:recovery>=0 && recovery<.18f?-2:recovery>=.18f && recovery<.38f?-1:
+                prepare || (warn && jumper!=null)?-1:attack&&!dead?1:0;
+            float roll=rolling?Mathf.Clamp01((PlayerDodgeController.Cooldown-dodge.CooldownRemaining)/PlayerDodgeController.Duration):0;
+            face.sprite=rolling?CityFigure.Roll(Mathf.Min(6,(int)(roll*7)),direction):
+                CityFigure.Draw(district,direction,flying||recovery>=0||warn?0:step,pose,role);
+            if(dust!=null)
+            {
+                if(rolling && !wasRolling) {dustAt=t; dustPoint=pos+Vector2.down*.43f;}
+                wasRolling=rolling;
+                float age=jumper!=null?recovery:t-dustAt;
+                dust.enabled=!dead && age>=0 && age<.27f;
+                if(dust.enabled)
+                {
+                    dust.sprite=CityFigure.Dust(age/.27f,jumper!=null);
+                    dust.color=new Color(1,1,1,1-age/.27f);
+                    dust.transform.position=jumper!=null?transform.position:dustPoint;
+                    dust.transform.localScale=Vector3.one*((jumper!=null?3:1.26f)/transform.lossyScale.x);
+                }
+            }
             face.flipX=direction<0;
             face.enabled=district<0 || !dead;
-            float spin=rolling?360*(PlayerDodgeController.Cooldown-dodge.CooldownRemaining)/PlayerDodgeController.Duration:0;
             float hit=Mathf.Clamp01((hurtUntil-t)/.16f);
             float sway=district<0?step*2:step*5+3*Mathf.Sin(t*2.7f+GetInstanceID()%31);
-            float lean=prepare?-12:swing?15:jumper!=null&&jumper.Phase==JumpingEnemy.AttackPhase.Dash?22:sway;
+            float lean=prepare?-12:swing?15:flying?Mathf.Lerp(9,24,jumper.Flight):
+                jumper!=null && warn?12:recovery>=0?Mathf.Lerp(16,0,recovery/JumpingEnemy.RestTime):sway;
             face.color=Color.Lerp(warn?new Color(1,.86f,.22f):Color.white,new Color(1,.3f,.23f),hit);
-            face.transform.localRotation=Quaternion.Euler(0,0,(direction<0?1:-1)*(spin+fall*90+hit*15+(rolling||dead?0:lean)));
+            face.transform.localRotation=Quaternion.Euler(0,0,(direction<0?1:-1)*(fall*90+hit*15+(rolling||dead?0:lean)));
             face.transform.localScale=Vector3.one*ArtScale;
             // The first opaque row is 23 pixels below the centre at 32 pixels per unit.
             float lift=.14f+23f/32*(ArtScale-1);
+            if(flying)lift+=1.55f*Mathf.Sin(Mathf.PI*jumper.Flight);
             Vector3 offset=(Vector3)push*(recoil*Mathf.Sin(hit*Mathf.PI));
-            face.transform.localPosition=offset+Vector3.up*(rolling ? .06f : Mathf.Lerp(lift+.018f*Mathf.Sin(t*4),-.24f,fall));
+            face.transform.localPosition=offset+Vector3.up*(rolling ? lift : Mathf.Lerp(lift+.018f*Mathf.Sin(t*4),-.24f,fall));
+            // Depth within the same sorting order follows the ground contact, even in flight.
+            var local=face.transform.localPosition;
+            local.z=Mathf.Clamp(pos.y*.001f,-.2f,.2f);
+            face.transform.localPosition=local;
             shadow.enabled=face.enabled;
             impact.enabled=hit>.45f;
             impact.transform.localPosition=face.transform.localPosition-(Vector3)push*.35f;
@@ -234,15 +382,27 @@ namespace Game.UI
             if(tool==null) return;
             tool.enabled=!dead&&!rolling;
             bool knife=weapon!=null && weapon.State.IsMelee;
-            tool.sprite=CityIcons.Get(knife?"Knife":"Gun");
+            tool.sprite=CityIcons.Get(weapon!=null?weapon.Icon:"Gun");
+            if(trim!=null)
+            {
+                trim.enabled=tool.enabled && weapon.Module!=CityModule.Standard && (!knife || weapon.Module==CityModule.Handling);
+                trim.color=weapon.Module switch
+                {
+                    CityModule.Fire=>Color.red, CityModule.Toxic=>Color.green, CityModule.Piercing=>Color.cyan,_=>Color.yellow
+                };
+            }
             float angle=Mathf.Atan2(aim.y,aim.x)*Mathf.Rad2Deg;
-            if(attack&&knife) angle+=Mathf.SmoothStep(-85,95,(actionUntil-t)/.24f);
+            if(knife && weapon.Windup>0) angle+=Mathf.Lerp(110,25,weapon.Windup/.36f);
+            else if(attack&&knife) angle+=Mathf.SmoothStep(weapon.Combo==3?-115:-85,95,(actionUntil-t)/.24f)*(weapon.Combo==2?-1:1);
             tool.transform.localRotation=Quaternion.Euler(0,0,angle);
             tool.flipY=aim.x<0;
-            tool.transform.localScale=Vector3.one*(.64f*ArtScale);
+            tool.transform.localScale=Vector3.one*((weapon!=null && weapon.Icon is not ("Knife" or "Gun"))?.9f:.64f)*ArtScale;
+            if(weapon!=null && !knife && weapon.DrawStrength>0)
+                tool.transform.localScale+=Vector3.up*(weapon.DrawStrength*.25f);
             tool.transform.localPosition=offset+tool.transform.localRotation*Vector3.right*(attack && !knife ? .54f : .68f);
             tool.sortingOrder=face.sortingOrder+(aim.y>.65f?-1:1);
-            if(weapon!=null && attack && !knife && actionUntil-t>.065f && hit==0)
+            if(trim!=null) trim.sortingOrder=tool.sortingOrder+1;
+            if(weapon!=null && weapon.Family!=CityFirearm.Bow && attack && !knife && actionUntil-t>.065f && hit==0)
             {
                 impact.enabled=true;
                 impact.transform.localPosition=tool.transform.localPosition+(Vector3)aim*.43f;

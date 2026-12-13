@@ -10,20 +10,20 @@ namespace Game.Actors
         private int sourceId, ticks;
         private float untilTick;
 
-        internal void Ignite(int source)
+        internal void Ignite(int source, bool toxic=false)
         {
             sourceId = source;
             if (ticks == 0) untilTick = .56f;
-            ticks = 3;
+            ticks = toxic ? 5 : 3;
             if (receiver == null) receiver = GetComponent<DamageReceiver>();
             if (glow == null)
             {
-                glow = new GameObject("Горение").AddComponent<SpriteRenderer>();
+                glow = new GameObject("CITY Status").AddComponent<SpriteRenderer>();
                 glow.transform.SetParent(transform, false);
-                glow.sprite = Resources.Load<Sprite>("Stage4AreaMarker");
+                glow.sprite = Game.UI.CityIcons.Get("Spark");
                 glow.sortingOrder = 4;
-                glow.color = new Color(1f, .4f, .15f, .68f);
             }
+            glow.color = toxic ? new Color(.53f,1,.25f,.48f) : new Color(1f,.4f,.15f,.58f);
             glow.enabled = true;
         }
 

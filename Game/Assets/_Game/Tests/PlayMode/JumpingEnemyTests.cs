@@ -148,6 +148,78 @@ namespace Game.Tests
             Assert.That(health.Health,Is.EqualTo(990));Assert.That(motor.IsKnockedBack,Is.True);
         }
 
+        [UnityTest] public IEnumerator CityJump_CircleCenterBoundaryAndSingleDamage([Values(0f,1.49f,1.51f)] float distance)
+        {
+            Setup();
+            enemy.EnableCityJump();
+            int hits=0;
+            health.DamageApplied+=_=>hits++;
+            yield return Until(JumpingEnemy.AttackPhase.Windup);
+            var point=enemy.LandingPoint;
+            hero.transform.position=point+new Vector2(.8f,.6f)*distance;
+            Physics2D.SyncTransforms();
+            yield return Until(JumpingEnemy.AttackPhase.Dash);
+            Assert.AreEqual(0,hits);
+            yield return Until(JumpingEnemy.AttackPhase.Recovery);
+            yield return new WaitForSeconds(.3f);
+            Assert.AreEqual(distance<=1.5f?1:0,hits);
+            Assert.IsFalse(foe.transform.Find("Landing area").GetComponent<SpriteRenderer>().enabled);
+            yield return new WaitForSeconds(.3f);
+            Assert.AreNotEqual(JumpingEnemy.AttackPhase.Recovery,enemy.Phase);
+        }
+
+        [UnityTest] public IEnumerator CityJump_TwoWaitAndDeathReleasesWarning()
+        {
+            Setup();
+            enemy.EnableCityJump();
+            var other=Object.Instantiate(foe,origin+Vector2.up*1.5f,Quaternion.identity,root.transform);
+            var second=other.GetComponent<JumpingEnemy>();
+            second.EnableCityJump();
+            second.Initialize(registry,hero.transform);
+            yield return new WaitForFixedUpdate();
+            var first=enemy.Phase==JumpingEnemy.AttackPhase.Windup?enemy:second;
+            var waiting=first==enemy?second:enemy;
+            Assert.AreEqual(JumpingEnemy.AttackPhase.Windup,first.Phase);
+            Assert.AreNotEqual(first.Phase,waiting.Phase);
+            var marker=first.transform.Find("Landing area").GetComponent<SpriteRenderer>();
+            first.GetComponent<DamageReceiver>().ApplyDamage(new DamagePacket(-1,500));
+            Assert.IsFalse(marker.enabled);
+            yield return new WaitForFixedUpdate();
+            Assert.AreEqual(JumpingEnemy.AttackPhase.Windup,waiting.Phase);
+        }
+
+        [UnityTest] public IEnumerator CityJump_WallClipsLandingAndBlocksImpact()
+        {
+            Setup();
+            enemy.EnableCityJump();
+            yield return Until(JumpingEnemy.AttackPhase.Windup);
+            wall=new GameObject("CITY door");
+            wall.transform.position=origin+Vector2.right*2;
+            wall.AddComponent<BoxCollider2D>().size=new Vector2(.2f,4);
+            Physics2D.SyncTransforms();
+            yield return Until(JumpingEnemy.AttackPhase.Recovery);
+            Assert.Less(foe.transform.position.x,origin.x+1.6f);
+            Assert.AreEqual(1000,health.Health);
+        }
+
+        [UnityTest] public IEnumerator CityArsenal_ArmorStunAndToxicTicks()
+        {
+            Setup();
+            var target=foe.GetComponent<DamageReceiver>();
+            var melee=hero.AddComponent<MeleeAttack>();
+            melee.Swing(origin+Vector2.right,Vector2.left,-7,CombatFaction.Player,~0,17,5,2,115,.55f);
+            Assert.AreEqual(25,target.Health);
+            Assert.IsTrue(foe.GetComponent<EnemyPerception>().Stunned);
+            var armored=root.AddComponent<DamageReceiver>();
+            armored.ApplyDamage(new DamagePacket(-7,10,DamageType.Piercing));
+            Assert.AreEqual(15,armored.Armor);
+            target.ApplyDamage(new DamagePacket(-7,8,DamageType.Toxic));
+            Assert.AreEqual(17,target.Health);
+            yield return new WaitForSeconds(3.1f);
+            Assert.AreEqual(7,target.Health);
+            Assert.IsFalse(foe.GetComponent<EnemyPerception>().Stunned);
+        }
+
         [UnityTearDown] public IEnumerator Cleanup()
         {
             Time.timeScale=1;if(foe!=null)Object.Destroy(foe);if(hero!=null)Object.Destroy(hero);if(root!=null)Object.Destroy(root);if(wall!=null)Object.Destroy(wall);if(definition!=null)Object.Destroy(definition);yield return null;

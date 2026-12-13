@@ -250,10 +250,9 @@ namespace Game.UI
                 () => StartSeededStreet(false, true, true));
             bool ranch = boundRun.Stage5.Session.Snapshot.Profile.CompletedRegionIds.Contains("city");
             Stage5PreviewView.Button("Ранчо · 5-1", cityMapPanel, Vector2.up * 175, () => StartRanch(false)).interactable = ranch;
-            Stage5PreviewView.Label("Доступ к ранчо", cityMapPanel, Vector2.up * 125, new Vector2(430, 25), 16).text =
+            Stage5PreviewView.Label("Доступ к ранчо", cityMapPanel, Vector2.up * 133, new Vector2(430, 25), 16).text =
                 ranch ? "Отдельная вылазка после CITY" : "Ранчо закрыто · завершите CITY";
-            Stage5PreviewView.Label("Проверка районов", cityMapPanel, Vector2.up * 90, new Vector2(430, 28), 19).text =
-                "Визуальная проверка";
+            AddPreview("Арсенал и прыгун", 91, CityVisualPreview.Training);
             AddPreview("Улица · 1-1 → 1-3", 37, CityVisualPreview.Street);
             AddPreview("Гипермаркет · 2-1", -19, CityVisualPreview.Market);
             AddPreview("Офис и лифт · 3-4 → 3-5", -75, CityVisualPreview.Office);
@@ -457,6 +456,7 @@ namespace Game.UI
                 Refresh();
                 return;
             }
+            if(visualPreview==CityVisualPreview.Training) seed=0;
             var map = StreetMapCatalog.Create();
             var result = new EncounterPlanner().Generate(new EncounterRequest(seed, 1, 1, map));
             if (result.IsSuccess)
@@ -478,7 +478,16 @@ namespace Game.UI
                         string.Join("+", System.Linq.Enumerable.Select(wave.Spawns, spawn => spawn.SpawnId + "/" + spawn.EnemyTypeId + "@" + spawn.PointId)))))));
             try
             {
-                boundRun.StartRun(city ? RunRequest.Stage5City(result.Plan, fullCity, visualPreview, useLayoutVariants) :
+                var plan=result.Plan;
+                if(visualPreview==CityVisualPreview.Training)
+                {
+                    var rooms=plan.Rooms.Select(room=>room.RoomId!="combat_a"?room:
+                        new RoomPlan(room.RoomId,room.Waves.Select(wave=>new WavePlan(wave.WaveId,wave.DelaySeconds,
+                            wave.Spawns.Where(s=>s.EnemyTypeId!=EnemyTypes.Jumper)
+                                .Concat(wave.Spawns.Where(s=>s.EnemyTypeId==EnemyTypes.Jumper).Take(1))))));
+                    plan=new EncounterPlan(plan.Seed,plan.GeneratorVersion,plan.ContentVersion,plan.MapId,plan.MapVersion,rooms);
+                }
+                boundRun.StartRun(city ? RunRequest.Stage5City(plan, fullCity, visualPreview, useLayoutVariants) :
                     stage5Preview ? RunRequest.Stage5Preview(result.Plan) : RunRequest.FixedStreet1_1(result.Plan));
             }
             catch (InvalidOperationException exception)
