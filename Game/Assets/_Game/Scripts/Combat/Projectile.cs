@@ -26,6 +26,7 @@ namespace Game.Combat
             if (skin == null && TryGetComponent(out skin)) { originalColor = skin.color; originalSprite=skin.sprite; }
             if(skin!=null)
             {
+                skin.sortingOrder=14;
                 skin.sprite=value.Arrow?Game.UI.CityIcons.Get("Arrow"):originalSprite;
                 if(value.Arrow)
                 {

@@ -1,0 +1,141 @@
+using System.Collections.Generic;
+using Game.UI;
+using UnityEngine;
+
+namespace Game.AI
+{
+    public sealed partial class CityHeavyBoss
+    {
+        private SpriteRenderer portrait;
+        private Vector2 lastFoot;
+        private float stride;
+        internal string ArtPhase => phase.ToString();
+        internal SpriteRenderer Portrait => portrait;
+
+        private void LateUpdate()
+        {
+            if(district>0) return;
+            if(IsDead || !Skin.enabled)
+            {
+                if(portrait!=null) portrait.enabled=false;
+                return;
+            }
+            if(portrait==null)
+            {
+                Skin.forceRenderingOff=true;
+                portrait=new GameObject("CITY Boss").AddComponent<SpriteRenderer>();
+                portrait.transform.SetParent(transform,false);
+                portrait.sortingOrder=3;
+                lastFoot=transform.position;
+            }
+            var foot=(Vector2)transform.position;
+            float travel=Vector2.Distance(foot,lastFoot);
+            lastFoot=foot;
+            if(Time.timeScale==0 && portrait.sprite!=null) return;
+            stride+=travel*4;
+            int step=travel>.001f ? Mathf.RoundToInt(Mathf.Sin(stride)) : 0;
+            Vector2 look=phase==Phase.Spin?(Vector2)(Quaternion.Euler(0,0,SpinDegrees)*Vector2.right):
+                phase is Phase.Windup or Phase.Roll?aim:Look;
+            int face=look.y>.68f?2:look.y<-.68f?0:1;
+            bool roll=phase is Phase.Roll or Phase.AcidRoll;
+            float bob=Mathf.Abs(step)*.068f+Mathf.Sin(clock*4)*.022f;
+            portrait.enabled=true;
+            portrait.flipX=look.x<0;
+            portrait.transform.localPosition=Vector3.up*(roll?0:.53f+bob-(phase==Phase.Windup?.15f:0));
+            portrait.transform.localRotation=Quaternion.Euler(0,0,roll?(look.x<0?1:-1)*360*(1-(actionAt-clock)/.65f):0);
+            portrait.transform.localScale=roll?new Vector3(.92f,.74f,1):
+                district==0?new Vector3(.9f,1.14f,1):Vector3.one;
+            portrait.sprite=HeavyFrames.Body(district,Stage,face,step,phase is Phase.PoliceReload or Phase.Reload,roll);
+            if(cue!=null) cue.sortingOrder=6;
+            if(district==0 && phase==Phase.Windup && cue!=null)
+                cue.color=new Color(1,.48f,.12f,.25f+.18f*Mathf.Clamp01(1-(actionAt-clock)/.7f));
+        }
+    }
+
+    internal static partial class HeavyFrames
+    {
+        private static readonly Dictionary<int,Sprite> Cache=new();
+        private const int Ink=0x110f1c, Steel=0x495674, Rim=0x8798ab, Deep=0x22263c,
+            Gold=0xe7a454, Skin=0x818457, Shade=0x474739, Light=0xb3a472;
+        internal static Sprite Body(int district,int stage,int face,int step,bool reload,bool roll)
+        {
+            int id=((((district*4+stage)*3+face)*3+step+1)*2+(reload?1:0))*2+(roll?1:0);
+            if(Cache.TryGetValue(id,out var sprite)) return sprite;
+            var p=new CityPixels(104,96);
+            if(district==0) Officer(p,stage,face,step,reload,roll);
+            string label="CITY heavy "+id;
+            sprite=Sprite.Create(p.Finish(label),new Rect(0,0,104,96),Vector2.one*.5f,32,0,SpriteMeshType.FullRect);
+            sprite.name=label;
+            return Cache[id]=sprite;
+        }
+
+        private static void Round(CityPixels p,int x,int y,int w,int h,int baseTone,int lit)
+        {
+            p.Oval(x,y,w,h,Ink);
+            p.Oval(x,y,w-2,h-2,baseTone);
+            p.Oval(x-1,y+h/4,w-3,h*2/3,lit);
+        }
+
+        private static void Officer(CityPixels p,int stage,int face,int step,bool reload,bool roll)
+        {
+            bool back=face==2;
+            int x=52+(face==1?5:0);
+            for(int i=-1;i<=1;i+=2)
+            {
+                int leg=52+i*(roll?9:14),y=8+Mathf.Max(0,i*step*4)+(roll?8:0);
+                Round(p,leg,y+12,10,14,Deep,Steel);
+                p.Line(leg-6,y+11,8,2,Deep,2);
+                Round(p,leg+i*2,y+5,11,6,0x231e2b,0x503839);
+                p.Box(leg-5,y+7,7,1,0x96705b);
+                p.Box(leg-8,y+1,17,2,Ink);
+            }
+            Round(p,52,48,30,25,Deep,Steel);
+            Round(p,52,36,26,19,Deep,back?Steel:0x906463);
+            if(!back)
+            {
+                p.Oval(x-1,39,19,13,0xc4997c);
+                p.Oval(x-5,41,12,10,0xdfb790);
+                p.Line(x+6,42,5,-8,0x843740,2);
+                p.Box(x,34,3,2,0x68444a);
+                p.Line(x-16,57,15,-9,Ink,5);
+                p.Line(x,48,11,10,Ink,5);
+                p.Line(x-16,59,15,-9,Rim,2);
+                p.Line(x,50,11,10,Rim,2);
+                p.Frame(x-16,52,7,7,Gold,Ink,0xffeb9f);
+            }
+            p.Frame(31,22,42,8,0x513739,Ink,0x957153);
+            p.Frame(x-5,21,10,9,Gold,Ink,0xffdc83);
+            p.Box(x-2,24,5,3,Deep);
+            for(int i=-1;i<=1;i+=2)
+            {
+                int arm=52+i*(face==1?24:29),y=reload?25:32+i*step*3;
+                Round(p,arm,51,13,14,Deep,Steel);
+                p.Line(arm-8,57,9,4,Rim,2);
+                p.Frame(arm-4,49,8,8,Gold,Deep);
+                p.Box(arm-2,51,4,4,Steel);
+                Round(p,arm,y+5,10,12,Shade,Skin);
+                p.Line(arm-6,y+6,8,5,Light,2);
+                p.Frame(arm-8,y-2,16,6,0x52383a);
+                Round(p,arm-i*2,y-4,9,7,Shade,Skin);
+                for(int f=-1;f<2;f++)p.Box(arm+f*3,y-7,1,4,Shade);
+            }
+            int h=reload?60:63;
+            Round(p,x,h,16,14,Shade,back?Deep:Skin);
+            if(!back)
+            {
+                int a=x+(face==1?5:0);
+                p.Oval(a,h-5,9,5,Ink);
+                for(int j=0;j<4;j++)p.Box(a-6+4*j,h-4-j%2,3,2,0xf4d18e);
+                p.Line(a-5,h-8,7,-1,0x9e3f49,2);
+                p.Box(a-10,h+1,21,6,Ink);
+                for(int j=-1;j<=1;j+=2) p.Box(a+6*j-2,h+2,4,3,stage==3?0xff4a29:0xffdd52);
+            }
+            Round(p,x,h+12,20,9,Deep,Steel);
+            p.Line(x-14,h+14,11,3,Rim,2);
+            p.Frame(x-16,h+6,34,6,Deep,Ink,Gold);
+            if(back)return;
+            p.Oval(x+(face==1?6:1),h+6,16,3,Ink);
+            p.Frame(x-4+(face==1?7:0),h+9,9,8,Gold,Ink,0xffec9e);
+        }
+    }
+}

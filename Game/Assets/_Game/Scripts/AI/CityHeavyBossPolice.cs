@@ -88,12 +88,14 @@ namespace Game.AI
             for (int i=0;i<2;i++)
             {
                 var gun = guns[i] ??= CreateMarker("Экипировка",Color.white);
-                if (gun.sprite == null) gun.sprite = heavy ? CityActorArt.Get("pod",new Color32(143,151,154,255),
+                gun.sprite = heavy ? CityActorArt.Get("pod",new Color32(143,151,154,255),
                     new[]{"ooooooo.","ocwwccoo","offfffoo","ocwwccoo","ooooooo."}) :
-                    CityActorArt.Get("side",new Color32(169,184,199,255),new[]{"oooooo","occccc","ofo...","oo...."});
+                    CityActorArt.Get("side",new Color32(169,184,199,255),new[]{"..o......o..","oooooooooooo","owwwwwwwwwco","occcffccccco","oooooo..oooo","ofo..o......","ofoo.o......","ooo........."});
+                gun.flipY=rotation.eulerAngles.z>90 && rotation.eulerAngles.z<270;
                 gun.sortingOrder = 5;
                 gun.transform.rotation = rotation;
-                ShowMarker(gun,Body.position+(Vector2)(rotation*new Vector2(.65f,(i==0?-1:1)*(heavy && Stage==2?.21f:.63f))),
+                float depth=!heavy && phase==Phase.PoliceReload?.31f:.65f;
+                ShowMarker(gun,Body.position+(Vector2)(rotation*new Vector2(depth,(i==0?-1:1)*(heavy && Stage==2?.21f:.63f))),
                     Vector2.one*(heavy ? 1.45f : .78f),heavy && Stage==3 ? new Color(1,.7f,.42f) : Color.white);
             }
         }

@@ -1986,6 +1986,63 @@ namespace Game.Tests
             yield return Until(()=>boot.Coordinator.Phase==RunPhase.Home);
         }
 
+        [UnityTest] public IEnumerator CityArt_Police()=>ReviewBoss(0);
+
+        private IEnumerator ReviewBoss(int district)
+        {
+            var run=boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            run.StartRun(RunRequest.PracticeCityBoss(district));
+            yield return Until(()=>run.Phase==RunPhase.InArena);
+            var screen=Object.FindFirstObjectByType<StreetMapScreen>();
+            yield return Until(()=>screen.Rooms[0].State.AliveCount==1);
+            var boss=Object.FindFirstObjectByType<CityHeavyBoss>();
+            var hp=boss.GetComponent<DamageReceiver>();
+            var hero=screen.Player.GetComponent<Rigidbody2D>();
+            screen.Player.GetComponent<DamageReceiver>().ApplyDamage(new DamagePacket(-1,1,protectionSecondsOverride:150));
+            float old=Time.captureDeltaTime;
+            try
+            {
+                Time.captureDeltaTime=.05f;
+                Assert.That(boss.GetComponent<CircleCollider2D>().radius,Is.EqualTo(.83f));
+                for(int i=0;i<8;i++)
+                {
+                    hero.position=boss.transform.position+Quaternion.Euler(0,0,i*45)*Vector3.right*1.32f;
+                    yield return null;
+                    yield return null;
+                    Assert.That(boss.Portrait.sprite,Is.Not.Null);
+                    Assert.That(hero.transform.Find("CITY Body").GetComponent<SpriteRenderer>().sortingOrder,Is.GreaterThan(boss.Portrait.sortingOrder));
+                    CaptureCity(boss.transform.position,"side-"+i,3,640);
+                }
+                for(int stage=1;stage<=3;stage++)
+                {
+                    if(stage>1) Apply(hp,200);
+                    yield return Until(()=>boss.Stage==stage);
+                    string prev="";
+                    int key=0;
+                    for(int i=0;i<100;i++)
+                    {
+                        yield return null;
+                        Vector2 pos=boss.transform.position;
+                        if(prev!=boss.ArtPhase)
+                        {
+                            prev=boss.ArtPhase;
+                            CaptureCity(pos,"wide-"+stage+"-"+(key++)+"-"+prev,8.5f);
+                        }
+                        CaptureCity(pos+Vector2.up*.45f,"stage-"+stage+"-"+i.ToString("D2"),3,640);
+                        if(i%10==0) foreach(var shot in Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None))
+                            Assert.That(shot.GetComponent<SpriteRenderer>().sortingOrder,Is.GreaterThan(6));
+                    }
+                }
+                Apply(hp,999);
+                yield return null;
+                Assert.That(boss==null || !boss.gameObject.activeInHierarchy || !boss.Portrait.enabled);
+            }
+            finally {Time.captureDeltaTime=old;}
+            screen.Leave();
+            yield return Until(()=>run.Phase==RunPhase.Home);
+        }
+
         private static void CaptureCity(Vector2 center,string label,float size,int width=1280)
         {
             if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;

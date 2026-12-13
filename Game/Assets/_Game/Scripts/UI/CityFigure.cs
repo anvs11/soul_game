@@ -262,7 +262,7 @@ namespace Game.UI
             var original=GetComponent<SpriteRenderer>();
             original.forceRenderingOff=true; // map construction still reads the original unit tile
             // Keep the hero above the crowd and below translucent foreground cover.
-            face=Layer("CITY Body",zone<0?3:0);
+            face=Layer("CITY Body",zone<0?10:0);
             if(weapon!=null || jumper!=null) { dust=Layer("CITY Dust",-1); dust.enabled=false; }
             shadow=Layer("CITY Shadow",-2);
             shadow.sprite=CityIcons.Get("Shadow");
