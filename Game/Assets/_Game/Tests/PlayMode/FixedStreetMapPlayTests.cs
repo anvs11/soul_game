@@ -2020,7 +2020,8 @@ namespace Game.Tests
                     yield return Until(()=>boss.Stage==stage);
                     string prev="";
                     int key=0;
-                    for(int i=0;i<100;i++)
+                    int frames=district==1 && stage==3?240:district==2 && stage>=2?400:100;
+                    for(int i=0;i<frames;i++)
                     {
                         yield return null;
                         Vector2 pos=boss.transform.position;
@@ -2029,7 +2030,7 @@ namespace Game.Tests
                             prev=boss.ArtPhase;
                             CaptureCity(pos,"wide-"+stage+"-"+(key++)+"-"+prev,8.5f);
                         }
-                        CaptureCity(pos+Vector2.up*.45f,"stage-"+stage+"-"+i.ToString("D2"),3,640);
+                        CaptureCity(pos+Vector2.up*.45f,"stage-"+stage+"-"+i.ToString("D3"),3,640);
                         if(i%10==0) foreach(var shot in Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None))
                             Assert.That(shot.GetComponent<SpriteRenderer>().sortingOrder,Is.GreaterThan(6));
                     }
@@ -2043,6 +2044,7 @@ namespace Game.Tests
             yield return Until(()=>run.Phase==RunPhase.Home);
         }
 
+        [UnityTest] public IEnumerator CityArt_Frost()=>ReviewBoss(1);
         private static void CaptureCity(Vector2 center,string label,float size,int width=1280)
         {
             if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;

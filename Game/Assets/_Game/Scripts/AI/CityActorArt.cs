@@ -96,7 +96,11 @@ namespace Game.AI
             new[] { "....ooooooo.", "ooooooooocco", "offcccccccco", "..ooooooooo." });
 
         internal static Sprite Marlin => Get("marlin", new Color32(139, 205, 231, 255),
-            new[] { "...oo..o....", ".ooocoooc...", "occcccccoooo", ".occccsco...", "..oooooooo.." });
+            new[] { ".........o......................", "oo......oco..o..................",
+                "oco....ocwcoco..................", ".ocoooooccccco..................",
+                "..occcccccccccoooo..............", "...owwwwwwwwwccrscoooooooooooooo",
+                "..occcccccccccwwwwwwwwwwwwwwwo..", ".ocooooowwwwwwwwooooooooooooo...",
+                "oco.....oocoooco................", "oo........oo..o................." });
 
         internal static Sprite Get(string id, Color32 clothing, string[] rows)
         {

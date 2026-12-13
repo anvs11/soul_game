@@ -14,7 +14,7 @@ namespace Game.AI
 
         private void LateUpdate()
         {
-            if(district>0) return;
+            if(district>1) return;
             if(IsDead || !Skin.enabled)
             {
                 if(portrait!=null) portrait.enabled=false;
@@ -45,7 +45,10 @@ namespace Game.AI
             portrait.transform.localRotation=Quaternion.Euler(0,0,roll?(look.x<0?1:-1)*360*(1-(actionAt-clock)/.65f):0);
             portrait.transform.localScale=roll?new Vector3(.92f,.74f,1):
                 district==0?new Vector3(.9f,1.14f,1):Vector3.one;
-            portrait.sprite=HeavyFrames.Body(district,Stage,face,step,phase is Phase.PoliceReload or Phase.Reload,roll);
+            bool raised=phase is Phase.PoliceReload or Phase.Reload ||
+                (phase is Phase.IceVolley or Phase.FishVolley or Phase.Windup && actionAt-clock<.4f);
+            portrait.sprite=HeavyFrames.Body(district,Stage,face,step,raised,roll);
+            if(frost!=null) frost.sortingOrder=5;
             if(cue!=null) cue.sortingOrder=6;
             if(district==0 && phase==Phase.Windup && cue!=null)
                 cue.color=new Color(1,.48f,.12f,.25f+.18f*Mathf.Clamp01(1-(actionAt-clock)/.7f));
@@ -63,6 +66,7 @@ namespace Game.AI
             if(Cache.TryGetValue(id,out var sprite)) return sprite;
             var p=new CityPixels(104,96);
             if(district==0) Officer(p,stage,face,step,reload,roll);
+            if(district==1) Butcher(p,stage,face,step,reload);
             string label="CITY heavy "+id;
             sprite=Sprite.Create(p.Finish(label),new Rect(0,0,104,96),Vector2.one*.5f,32,0,SpriteMeshType.FullRect);
             sprite.name=label;
@@ -76,6 +80,53 @@ namespace Game.AI
             p.Oval(x-1,y+h/4,w-3,h*2/3,lit);
         }
 
+        private static void Butcher(CityPixels p,int stage,int face,int step,bool raised)
+        {
+            const int Snow=0xdceded, Ice=0x70c9ed, Frost=0x4376a1, Blood=0x822d44;
+            int x=52+(face==1?4:0);
+            for(int i=-1;i<=1;i+=2)
+            {
+                int leg=52+i*10,y=9+Mathf.Max(0,i*step*6);
+                Round(p,leg,y+14,6,16,Deep,Steel);
+                p.Frame(leg-6,y,15,8,Deep,Ink,Frost);
+                p.Box(leg-4,y+2,9,2,0x535268);
+                int shoulder=52+i*16;
+                Round(p,shoulder,51,9,11,Frost,Ice);
+                for(int k=-1;k<=1;k++)
+                {
+                    p.Line(shoulder+4*k,54,i*(6+k),10-k*4,Frost,4);
+                    p.Line(shoulder+4*k,56,i*(6+k),10-k*4,Snow,2);
+                }
+                int arm=raised?59:30+i*step*4;
+                p.Line(shoulder-4,46,i*4,arm-46,Ink,10);
+                p.Line(shoulder-2,48,i*4,arm-46,Frost,6);
+                Round(p,shoulder+i*4,arm,6,7,Shade,Skin);
+            }
+            Round(p,52,47,16,19,Deep,Frost);
+            p.Frame(38,23,29,31,0x9a8b90);
+            p.Box(40,28,21,25,0xe3cbbb);
+            p.Line(41,32,1,18,Snow,3);
+            p.Frame(37,39,31,6,0x503035,Ink,0x905855);
+            p.Frame(49,38,7,8,Gold);
+            for(int k=0;k<6;k++)
+            {
+                int a=43+k*4,y=27+k*7%11;
+                p.Line(a,y,-1,-(3+k%4),Blood,2);
+                p.Box(a-2,y,4,2,Blood);
+            }
+            Round(p,x,64,12,14,Shade,Skin);
+            for(int i=-1;i<=1;i+=2)
+            {
+                p.Line(x+i*7,70,i*6,7,Ice,3);
+                p.Line(x+i*7,72,i*6,7,Snow);
+            }
+            if(face==2)return;
+            p.Box(x-9,63,19,5,Ink);
+            for(int i=-1;i<=1;i+=2)p.Box(x+i*5-1,64,3,3,stage==1?Gold:Ice);
+            p.Oval(x,56,9,7,Frost);
+            for(int j=-3;j<=3;j++)p.Line(x+2*j,58,1,-10+2*Mathf.Abs(j),j%2==0?Snow:Ice,2);
+            p.Oval(x,59,5,2,Ink);
+        }
         private static void Officer(CityPixels p,int stage,int face,int step,bool reload,bool roll)
         {
             bool back=face==2;
