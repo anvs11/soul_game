@@ -1,14 +1,15 @@
 using System.Collections.Generic;
+using Game.Combat;
 using UnityEngine;
 
 namespace Game.UI
 {
     internal static class CityIcons
     {
-        private static readonly Dictionary<string,Sprite> Cache=new();
-        internal static Sprite Get(string id)
+        private static readonly Dictionary<(string,CityTier),Sprite> Variants=new();
+        internal static Sprite Get(string id,CityTier tier=CityTier.I)
         {
-            if(Cache.TryGetValue(id,out var icon) && icon!=null) return icon;
+            if(Variants.TryGetValue((id,tier),out var icon) && icon!=null) return icon;
             var p=new CityPixels(24,24);
             const int ink=0x141721,white=0xfff6d7,steel=0x748fa2,gold=0xf6b948;
             switch(id)
@@ -142,10 +143,45 @@ namespace Game.UI
                     break;
                 default: throw new System.ArgumentException(id);
             }
-            return Cache[id]=p.Unit(id);
+            if(tier!=CityTier.I)
+            {
+                bool a=tier==CityTier.A,b=tier==CityTier.B;
+                int trim=a?0x74e7d2:b?0xff9461:gold;
+                switch(id)
+                {
+                    case "Knife":
+                    case "Katana":
+                        for(int x=1;x<6;x+=2)p.Line(x,10,1,2,trim);
+                        if(a)p.Frame(0,7,5,4,trim);
+                        if(b)p.Line(10,14,10,id=="Knife"?0:1,trim,2);
+                        break;
+                    case "Hammer":
+                        p.Box(16,6,2,11,trim);
+                        if(a)for(int x=13;x<22;x+=3)p.Box(x,0,2,3,steel);
+                        if(b)p.Frame(11,15,13,7,steel,ink,trim);
+                        break;
+                    case "Bow":
+                        p.Box(15,9,2,6,trim);
+                        for(int i=-1;i<=1;i+=2)
+                            if(a)p.Frame(5,10+i*9,5,4,trim);
+                            else if(b)p.Line(10,11+i*7,5,-4*i,trim,3);
+                        break;
+                    default:
+                        int y=id=="Gun"?16:13;
+                        p.Box(8,y,5,2,trim);
+                        if(a)
+                        {
+                            if(id=="Carbine")p.Frame(6,15,12,6,steel,ink,trim);
+                            else p.Frame(id=="Gun"?4:10,1,id=="Shotgun"?10:6,6,steel,ink,trim);
+                        }
+                        if(b)p.Frame(13,y+1,id=="Gun"?6:9,5,steel,ink,trim);
+                        break;
+                }
+            }
+            return Variants[(id,tier)]=p.Unit(tier==CityTier.I?id:id+" "+tier);
         }
 
-        internal static void Mark(GameObject obj,string id)
+        internal static void Mark(GameObject obj,string id,CityTier tier=CityTier.I)
         {
             if(obj.TryGetComponent<SpriteRenderer>(out var source))
             {
@@ -154,7 +190,7 @@ namespace Game.UI
                 art.transform.SetParent(obj.transform,false);
                 art.sortingOrder=source.sortingOrder+1;
                 art.sortingLayerID=source.sortingLayerID;
-                art.sprite=Get(id);
+                art.sprite=Get(id,tier);
                 art.gameObject.AddComponent<CityBob>();
             }
         }

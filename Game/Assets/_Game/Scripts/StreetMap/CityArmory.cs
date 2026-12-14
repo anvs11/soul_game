@@ -82,7 +82,7 @@ namespace Game.StreetMap
         private void AddBlade(CityBlade kind,Vector2 point)
         {
             var marker=view.Tile(BladeName(kind),point,Vector2.one,Color.white,1);
-            CityIcons.Mark(marker,kind.ToString());
+            CityIcons.Mark(marker,kind.ToString(),run.Evolution?[(CityFamily)kind]??CityTier.I);
             stock.Add(new Stock { Blade=kind,Marker=marker });
         }
 
@@ -124,7 +124,7 @@ namespace Game.StreetMap
                 weapon ? Vector2.one : Vector2.one*.55f,
                 weapon ? new Color(.88f,.67f,.33f) : new Color(.43f,.57f,.40f), 1);
             CityIcons.Mark(marker,weapon ? (family==CityFirearm.Pistol?"Gun":family.ToString()) :
-                family==CityFirearm.Bow?"Arrow":"Ammo");
+                family==CityFirearm.Bow?"Arrow":"Ammo",weapon?(run.Evolution?[CityStats.Of(family)]??CityTier.I):CityTier.I);
             if (rounds.HasValue)
                 view.Outline("Контур патронов", position, new Vector2(.55f,.42f)).transform.SetParent(marker.transform, true);
             stock.Add(new Stock { Family = family, Marker = marker, Weapon = weapon, CityPistol = cityPistol, Magazine = magazine,
@@ -163,6 +163,32 @@ namespace Game.StreetMap
         {
             var item = Nearby(position);
             if (item == null) return null;
+            if(run.Evolution!=null && (item.Blade.HasValue || item.Weapon) && item.SearchOutline==null)
+            {
+                var w=screen.Player.GetComponent<WeaponController>();
+                bool melee=item.Blade.HasValue;
+                string Describe(CityFamily f,bool urban)
+                {
+                    var tier=run.Evolution[f];
+                    var v=new CityStats(f,tier,w.Module,urban);
+                    float damage=v.Direct(f==CityFamily.Bow?1:0)*(melee?w.State.ProgressionKnifeDamageMultiplier:1);
+                    string hit=f==CityFamily.Shotgun?$"5×{damage:0.#}":$"{damage:0.#}";
+                    float delay=melee?v.Interval:v.Interval*w.State.ProgressionShotIntervalMultiplier;
+                    string extra=f switch
+                    {
+                        CityFamily.Bow=>$"натяж. {v.Charge:0.##} с",
+                        CityFamily.Katana=>$"финал {v.Finish*w.State.ProgressionKnifeDamageMultiplier:0.#}",
+                        CityFamily.Hammer=>$"стан {v.Stun:0.##} с",
+                        CityFamily.Knife=>$"{v.Cost} сил",
+                        _=>$"{v.Capacity} шт. · перез. {v.Reload:0.##} с"
+                    };
+                    return $"{tier} · {hit} ур. / {delay:0.###} с · {extra}";
+                }
+                string name=melee?BladeName(item.Blade.Value):Name(item.Family,item.CityPistol);
+                var next=melee?(CityFamily)item.Blade.Value:CityStats.Of(item.Family);
+                var current=melee?(CityFamily)w.Blade:CityStats.Of(w.Family);
+                return $"E · {name}  {Describe(next,item.CityPistol)}\nВ слоте  {Describe(current,w.UrbanPistol)}";
+            }
             if(item.Blade.HasValue) return "E · "+BladeName(item.Blade.Value)+" · "+(item.Blade.Value switch
             {
                 CityBlade.Katana=>"редкое · комбо", CityBlade.Hammer=>"эпическое · оглушение", _=>"обычное"

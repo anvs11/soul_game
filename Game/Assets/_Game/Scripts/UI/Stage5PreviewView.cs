@@ -24,6 +24,9 @@ namespace Game.UI
             effect.rectTransform.anchorMin = effect.rectTransform.anchorMax = new Vector2(.5f, 1);
             prompt = Label("Подсказка NPC", safe, Vector2.up * 72, new Vector2(440, 55), 20);
             prompt.rectTransform.anchorMin = prompt.rectTransform.anchorMax = new Vector2(.5f, 0);
+            prompt.resizeTextForBestFit=true;
+            prompt.resizeTextMinSize=12;
+            prompt.resizeTextMaxSize=20;
 
             dialog = Panel("Диалог NPC", safe);
             dialog.sizeDelta=new Vector2(560,320);

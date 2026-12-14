@@ -10,6 +10,35 @@ namespace Game.Tests
     public sealed partial class FixedStreetMapPlayTests
     {
         [UnityTest]
+        public IEnumerator CityEvolution_Equipment()
+        {
+            yield return StartVisualPreview("Арсенал и прыгун");
+            var hero=Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            var controller=hero.GetComponent<WeaponController>();
+            var input=SetSewerTestInput(hero);
+            input.Move=Vector2.right;
+            yield return null;
+            input.Move=Vector2.zero;
+            for(int id=0;id<9;id++)
+            {
+                var sprites=new System.Collections.Generic.HashSet<Sprite>();
+                foreach(CityTier tier in System.Enum.GetValues(typeof(CityTier)))
+                {
+                    controller.Loadout=new CityLoadout(_=>tier);
+                    if(id<3)controller.SetBlade((CityBlade)id);
+                    else controller.EquipCityFirearm((CityFirearm)(id-3),false,1,6);
+                    controller.State.RestoreForEncounter(1,6,100,id<3);
+                    yield return null;
+                    yield return null;
+                    Assert.AreEqual((CityFamily)id,controller.ActiveFamily);
+                    Assert.IsTrue(sprites.Add(Game.UI.CityIcons.Get(controller.Icon,tier)));
+                    Assert.AreEqual(new CityStats((CityFamily)id,tier).Capacity,controller.Effective.Capacity);
+                    CaptureCity(hero.transform.position+Vector3.up*.2f,"tier-"+id+"-"+tier,1.35f,512);
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator CityArt_Hands()
         {
             yield return StartVisualPreview("Арсенал и прыгун");

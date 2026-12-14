@@ -435,10 +435,10 @@ namespace Game.UI
             if(tool==null) return;
             tool.enabled=!dead&&!rolling;
             bool knife=weapon!=null && weapon.State.IsMelee;
-            tool.sprite=CityIcons.Get(weapon!=null?weapon.Icon:"Gun");
+            tool.sprite=weapon!=null?CityIcons.Get(weapon.Icon,weapon.Loadout?[weapon.ActiveFamily]??CityTier.I):CityIcons.Get("Gun");
             if(trim!=null)
             {
-                trim.enabled=tool.enabled && weapon.Module!=CityModule.Standard && (!knife || weapon.Module==CityModule.Handling);
+                trim.enabled=tool.enabled && weapon.Effective.Module!=CityModule.Standard;
                 trim.color=weapon.Module switch
                 {
                     CityModule.Fire=>Color.red, CityModule.Toxic=>Color.green, CityModule.Piercing=>Color.cyan,_=>Color.yellow

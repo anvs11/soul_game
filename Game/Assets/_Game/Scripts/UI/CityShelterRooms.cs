@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 namespace Game.UI
 {
-    internal sealed class CityShelterRooms
+    internal sealed partial class CityShelterRooms
     {
         private readonly Func<Stage5Runtime> profile;
         private readonly RectTransform panel;
@@ -141,6 +141,10 @@ namespace Game.UI
             Label(notice, -137, 18);
             var modules=Stage5PreviewView.Button("Модули CITY",content.transform,new Vector2(-270,-189),Modules);
             ((RectTransform)modules.transform).sizeDelta=new Vector2(188,50);
+            var evolve=Stage5PreviewView.Button("Развитие оружия",content.transform,new Vector2(270,-189),
+                ()=>Develop(CityFamily.Knife,CityTier.II));
+            ((RectTransform)evolve.transform).sizeDelta=new Vector2(188,50);
+            evolve.GetComponentInChildren<Text>().rectTransform.sizeDelta=new Vector2(184,48);
 
             void Upgrade(int x,string id,string title,string stats,string caption,Action action,int price,bool equipped,bool installed=false)
             {

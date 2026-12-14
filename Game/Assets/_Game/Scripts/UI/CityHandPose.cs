@@ -7,7 +7,7 @@ namespace Game.UI
     internal sealed class CityHandPose
     {
         private readonly SpriteRenderer first,second,trail;
-        private static readonly Sprite[] Draws=new Sprite[6], Sweeps=new Sprite[4];
+        private static readonly Sprite[] Draws=new Sprite[24], Sweeps=new Sprite[4];
         private static Sprite glove;
         private string active;
         private float at=-10;
@@ -65,7 +65,7 @@ namespace Game.UI
             }
             else if(bow)
             {
-                item.sprite=Draw(w.DrawStrength,age<.13f || w.State.Magazine==0);
+                item.sprite=Draw(w.DrawStrength,age<.13f || w.State.Magazine==0,w.Loadout?[CityFamily.Bow]??CityTier.I);
                 reach=.63f+.08f*w.DrawStrength;
             }
             else
@@ -91,10 +91,11 @@ namespace Game.UI
                 bow?-.08f-.36f*w.DrawStrength:melee?-.17f:.12f,melee||bow?0:-(.08f+.32f*Mathf.Sin(reload*Mathf.PI))*sign);
         }
 
-        private static Sprite Draw(float pull,bool empty)
+        private static Sprite Draw(float pull,bool empty,CityTier tier)
         {
             int k=empty?5:Mathf.RoundToInt(pull*4);
-            if(Draws[k]!=null)return Draws[k];
+            int key=k+6*(int)tier;
+            if(Draws[key]!=null)return Draws[key];
             var p=new CityPixels(32,32);
             int x=empty?13:13-k*3;
             for(int i=-1;i<=1;i+=2)
@@ -109,7 +110,14 @@ namespace Game.UI
                 p.Line(x,16,30-x,0,0xffcf82);
                 for(int i=-1;i<=1;i+=2)p.Line(30,16,-3,i*2,0xe5f2ff);
             }
-            return Draws[k]=p.Unit("CITY draw "+k);
+            if(tier!=CityTier.I)
+            {
+                p.Box(20,13,2,6,0xffd468);
+                for(int i=-1;i<=1;i+=2)
+                    if(tier==CityTier.A)p.Frame(11,14+13*i,6,4,0x74e7d2);
+                    else if(tier==CityTier.B)p.Line(15,15+10*i,5,-6*i,0xff9461,3);
+            }
+            return Draws[key]=p.Unit("CITY draw "+key);
         }
         private static Sprite Sweep(int k)
         {
