@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 namespace Game.UI
 {
-    internal enum CityCue { Hit, Hurt, Empty, Reload, Pickup, Warning, Victory, Evacuation, Siren, Ice, Flock, Sludge, Twang, Scatter, Rifle, Steel, Thud }
+    internal enum CityCue { Hit, Hurt, Empty, Reload, Pickup, Warning, Victory, Evacuation, Siren, Ice, Flock, Sludge, Twang, Scatter, Rifle, Sidearm, Burst, Carbine, Slice, Steel, Thud }
 
     internal sealed class CityFeedback : MonoBehaviour
     {
@@ -23,12 +23,16 @@ namespace Game.UI
         private void Shot(WeaponController who,Vector2 point)
         {
             if(who!=weapon) return;
-            if(who.Family==CityFirearm.Bow) Play(CityCue.Twang);
-            if(who.Family==CityFirearm.Shotgun) Play(CityCue.Scatter);
-            if(who.Family==CityFirearm.Rifle) Play(CityCue.Rifle);
+            Play(who.Family switch
+            {
+                CityFirearm.Bow=>CityCue.Twang,CityFirearm.Shotgun=>CityCue.Scatter,
+                CityFirearm.Rifle=>CityCue.Rifle,CityFirearm.Carbine=>CityCue.Carbine,
+                CityFirearm.SubmachineGun=>CityCue.Burst,_=>CityCue.Sidearm
+            },.075);
         }
         private void Swing()
         {
+            if(weapon.Blade==CityBlade.Knife) Play(CityCue.Slice);
             if(weapon.Blade==CityBlade.Katana) Play(CityCue.Steel);
             if(weapon.Blade==CityBlade.Hammer) Play(CityCue.Thud);
         }
@@ -92,7 +96,7 @@ namespace Game.UI
                 source.volume = .50f;
             }
             if (Clips[index] == null) Clips[index] = CreateCue(cue);
-            source.PlayOneShot(Clips[index]);
+            source.PlayOneShot(Clips[index],cue==CityCue.Hit?.38f:cue>=CityCue.Twang?.58f:1f);
         }
 
         internal void ShowResult(RunOutcome outcome, RectTransform canvas)
@@ -123,6 +127,10 @@ namespace Game.UI
         {
             var (seconds, low, high, noise, beats) = cue switch
             {
+                CityCue.Slice => (.11f,1210f,420f,.62f,1),
+                CityCue.Sidearm => (.14f,370f,93f,.58f,1),
+                CityCue.Burst => (.085f,440f,130f,.68f,1),
+                CityCue.Carbine => (.21f,195f,51f,.51f,1),
                 CityCue.Twang => (.22f,640f,175f,.13f,1),
                 CityCue.Scatter => (.28f,132f,38f,.76f,1),
                 CityCue.Rifle => (.10f,250f,84f,.72f,1),

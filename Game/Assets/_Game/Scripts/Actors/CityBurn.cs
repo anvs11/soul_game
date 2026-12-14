@@ -10,8 +10,11 @@ namespace Game.Actors
         private int sourceId, ticks;
         private float untilTick;
 
+        private bool poisoned;
+        private static readonly Sprite[] Frames=new Sprite[8];
         internal void Ignite(int source, bool toxic=false)
         {
+            poisoned=toxic;
             sourceId = source;
             if (ticks == 0) untilTick = .56f;
             ticks = toxic ? 5 : 3;
@@ -20,17 +23,43 @@ namespace Game.Actors
             {
                 glow = new GameObject("CITY Status").AddComponent<SpriteRenderer>();
                 glow.transform.SetParent(transform, false);
-                glow.sprite = Game.UI.CityIcons.Get("Spark");
-                glow.sortingOrder = 4;
+                glow.sortingOrder = 7;
             }
-            glow.color = toxic ? new Color(.53f,1,.25f,.48f) : new Color(1f,.4f,.15f,.58f);
+            Animate();
             glow.enabled = true;
+        }
+
+        private void Animate()
+        {
+            int frame=(int)(Time.time*12)%4, key=frame+(poisoned?4:0);
+            if(Frames[key]==null)
+            {
+                var p=new Game.UI.CityPixels(32,40);
+                for(int j=0;j<6;j++)
+                {
+                    int x=j%2==0?3+j:29-j, y=4+(j*9+frame*4)%30;
+                    if(poisoned)
+                    {
+                        p.Oval(x,y,2,2,0x68bb31);
+                        p.Box(x-1,y,2,2,0xeaff72);
+                    }
+                    else
+                    {
+                        p.Oval(x,y,2,3,0xf05221);
+                        p.Line(x,y,(frame+j)%3-1,4,0xff9632,2);
+                        p.Box(x,y-1,2,3,0xffef87);
+                    }
+                }
+                Frames[key]=p.Unit("CITY status "+key);
+            }
+            glow.sprite=Frames[key];
         }
 
         private void FixedUpdate()
         {
             if (ticks == 0) return;
             if (receiver.IsDead) { OnDisable(); return; }
+            Animate();
             untilTick -= Time.fixedDeltaTime;
             if (untilTick > 0) return;
             --ticks;
