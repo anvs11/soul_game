@@ -37,6 +37,7 @@ namespace Game.Core
         public int CityMedkits { get; private set; }
         internal CityAmmoBackpack CityAmmo { get; } = new();
         internal CityBlade CityMelee { get; set; }
+        internal CityLoadout Evolution { get; private set; }
         internal CityModule ArsenalModule { get; private set; }
         public CityFirearm CityWeapon { get; internal set; }
 
@@ -136,6 +137,7 @@ namespace Game.Core
             CityWeapon = CityFirearm.Pistol;
             CityMelee = CityBlade.Knife;
             ArsenalModule = request.IsFullCity ? Stage5.Session.SelectedModule : CityModule.Standard;
+            Evolution = request.IsFullCity && request.VisualPreview==CityVisualPreview.None ? new CityLoadout() : null;
             CityPistolUpgrade = false;
             CityArmorBonus = request.UseCityLayoutVariants && request.IsStage5City &&
                 Stage5.Session.Snapshot.Profile.UnlockedIds.Contains(CityProgressionSession.ArmorUpgradeId)

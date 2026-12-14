@@ -26,6 +26,10 @@ namespace Game.Combat
         private bool cityCritical;
         internal CityFirearm Family { get; private set; }
         internal CityBlade Blade { get; private set; }
+        internal CityLoadout Loadout { get; set; }
+        internal bool UrbanPistol { get; private set; }
+        internal CityFamily ActiveFamily=>State.IsMelee?(CityFamily)Blade:CityStats.Of(Family);
+        internal CityStats Effective=>new(ActiveFamily,Loadout?[ActiveFamily]??CityTier.I,Module,UrbanPistol);
         internal CityModule Module { get; set; }
         internal float DrawStrength { get; private set; }
         internal float Windup { get; private set; }
@@ -72,9 +76,13 @@ namespace Game.Combat
             var weapon = family is CityFirearm.Rifle or CityFirearm.Shotgun or CityFirearm.Bow ?
                 WeaponDefinition.Extra(family) : resource == null ? definition : Resources.Load<WeaponDefinition>(resource);
             if (weapon == null) throw new InvalidOperationException("Missing firearm resource: " + resource);
-            var next = new WeaponRuntimeState(weapon);
+            UrbanPistol=cityPistol && family==CityFirearm.Pistol;
+            CityFamily id=CityStats.Of(family);
+            var next = new WeaponRuntimeState(weapon,Loadout==null?null:new CityStats(id,Loadout[id],Module,UrbanPistol));
             next.KnifeRecoveryMultiplier = State.KnifeRecoveryMultiplier;
-            next.RestoreForEncounter(magazine ?? next.Magazine, reserve ?? next.ReserveAmmo, State.Stamina, State.IsMelee);
+            int loaded=magazine ?? next.Magazine;
+            next.RestoreForEncounter(Math.Min(loaded,next.MagazineCapacity),checked((reserve ?? next.ReserveAmmo)+Math.Max(0,loaded-next.MagazineCapacity)),State.Stamina,State.IsMelee);
+            if(Loadout!=null)next.KeepTiming(State);
             equippedDefinition = weapon;
             state = next;
             Family=family;
@@ -148,7 +156,7 @@ namespace Game.Combat
                     if(command.AttackHeld) Shoot(firearm,0);
                 }
                 else if(command.AttackHeld && State.Magazine>0 && !State.IsReloading)
-                    DrawStrength=Mathf.Min(1,DrawStrength+Time.deltaTime/.85f);
+                    DrawStrength=Mathf.Min(1,DrawStrength+Time.deltaTime/Effective.Charge);
                 else if(DrawStrength>0)
                 {
                     Shoot(firearm,DrawStrength);
@@ -174,12 +182,14 @@ namespace Game.Combat
             };
             float damage=firearm.Damage*(critical?1.5f:1f)*(type==DamageType.Toxic?.8f:1f);
             if(bow) damage*=1+charge*(handling?2.75f:2);
+            var stats=Effective;
+            if(Loadout!=null)damage=stats.Direct(bow?charge:0)*(critical?1.5f:1);
             int pellets=Family==CityFirearm.Shotgun && !CityBossPractice ? 5 : 1;
             var spawner=(IProjectileSpawner)projectileSpawner;
             for(int i=0;i<pellets;i++)
             {
-                float angle=i==0?0:((i+1)/2)*(i%2==1?-1:1)*(handling?4:7);
-                if(Family==CityFirearm.Rifle) angle=((cityShots*7+4)%9-4)*(handling?.38f:1);
+                float angle=i==0?0:((i+1)/2)*(i%2==1?-1:1)*stats.Spread;
+                if(Family==CityFirearm.Rifle) angle=((cityShots*7+4)%9-4)*stats.Spread/4;
                 Vector2 direction=Quaternion.Euler(0,0,angle)*aim;
                 var request=new ProjectileSpawnRequest(transform.position,direction,firearm.ProjectileSpeed,
                     firearm.ProjectileLifetime,firearm.ProjectileRadius,hitMask,identity.ActorId,identity.Faction,
@@ -207,6 +217,15 @@ namespace Game.Combat
             else if(!held) return;
             else if(Blade==CityBlade.Knife)
             {
+                if(Loadout!=null)
+                {
+                    var knife=Effective;
+                    if(!State.TrySwing(knife.Cost,knife.Interval))return;
+                    melee.Swing(transform.position,aim,identity.ActorId,identity.Faction,hitMask,++attackId,
+                        knife.Damage*State.ProgressionKnifeDamageMultiplier);
+                    Struck?.Invoke();
+                    return;
+                }
                 if(melee.TryAttack(State, transform.position, aim, identity.ActorId, identity.Faction, hitMask, ++attackId))
                     Struck?.Invoke();
                 return;
@@ -215,24 +234,24 @@ namespace Game.Combat
             {
                 var heavy=MeleeWeaponDefinition.For(Blade);
                 if(!State.TrySwing(heavy.Cost,heavy.Interval)) return;
-                Windup=.36f;
+                Windup=Effective.Charge;
                 hammerAim=aim;
                 return;
             }
             else
             {
                 var next=MeleeWeaponDefinition.For(Blade,Combo==2);
-                if(!State.TrySwing(next.Cost,next.Interval*(handling?.8f:1))) return;
+                if(!State.TrySwing(next.Cost,Combo==2?Effective.FinishInterval:Effective.Interval)) return;
                 Combo=Combo%3+1;
-                comboUntil=Time.time+.75f;
+                comboUntil=Time.time+Effective.Window;
                 if(Combo==3 && motor.Permissions.CanMove) motor.BeginKnockback(aim,.38f,.085f);
             }
             var spec=MeleeWeaponDefinition.For(Blade,Combo==3);
-            float amount=spec.Damage*State.ProgressionKnifeDamageMultiplier;
+            float amount=(Combo==3?Effective.Finish:Effective.Damage)*State.ProgressionKnifeDamageMultiplier;
             if(Blade==CityBlade.Katana && cityCritical &&
                 Game.Progression.CityEconomy.Roll(citySeed,(++bladeSwings).ToString(System.Globalization.CultureInfo.InvariantCulture),"blade",5)==0) amount*=1.5f;
             melee.Swing(transform.position,aim,identity.ActorId,identity.Faction,hitMask,++attackId,
-                amount,spec.Range,spec.Arc,Blade==CityBlade.Hammer?(handling?.85f:.55f):0);
+                amount,spec.Range,spec.Arc,Effective.Stun);
             Struck?.Invoke();
         }
     }

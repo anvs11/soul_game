@@ -26,9 +26,23 @@ namespace Game.Combat
             ReserveAmmo += accepted;
             return accepted;
         }
-        public int MagazineCapacity => definition.MagazineCapacity;
+        private readonly CityStats? stats;
+        public int MagazineCapacity => stats?.Capacity ?? definition.MagazineCapacity;
+        private float ReloadSeconds => stats?.Reload ?? definition.ReloadSeconds;
+        internal WeaponRuntimeState(WeaponDefinition definition,CityStats? evolution):this(definition)
+        {
+            stats=evolution;
+            Magazine=MagazineCapacity;
+            ReserveAmmo=stats?.Reserve ?? definition.InitialReserve;
+        }
+        internal void KeepTiming(WeaponRuntimeState old)
+        {
+            cooldown=old.cooldown;
+            meleeCooldown=old.meleeCooldown;
+            knifeRecoveryDelay=old.knifeRecoveryDelay;
+        }
         public bool Selected { get; private set; } = true;
-        internal float ReloadFraction => IsReloading ? 1f-reloadRemaining/definition.ReloadSeconds : 0;
+        internal float ReloadFraction => IsReloading ? 1f-reloadRemaining/ReloadSeconds : 0;
         public bool IsReloading => reloadRemaining > 0;
         public WeaponRuntimeState(WeaponDefinition definition)
         {
@@ -73,7 +87,7 @@ namespace Game.Combat
                     Magazine += transfer; ReserveAmmo -= transfer;
                 }
             }
-            else if (Magazine == 0 && ReserveAmmo > 0) reloadRemaining = definition.ReloadSeconds;
+            else if (Magazine == 0 && ReserveAmmo > 0) reloadRemaining = ReloadSeconds;
         }
         // An accepted swing costs stamina even when it misses or a target rejects damage.
         public bool TryMeleeAttack() => TrySwing(MeleeCost,MeleeInterval);
@@ -90,7 +104,7 @@ namespace Game.Combat
             if (!Selected || IsReloading || cooldown > .000001f || Magazine == 0 || spawner == null) return false;
             if (!spawner.TrySpawn(in request)) return false;
             Magazine--;
-            cooldown = definition.ShotInterval * ProgressionShotIntervalMultiplier;
+            cooldown = (stats?.Interval ?? definition.ShotInterval) * ProgressionShotIntervalMultiplier;
             return true;
         }
     }

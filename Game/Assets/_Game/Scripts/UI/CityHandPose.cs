@@ -48,7 +48,7 @@ namespace Game.UI
             {
                 bool hammer=w.Blade==CityBlade.Hammer,katana=w.Blade==CityBlade.Katana;
                 float progress=Mathf.Clamp01(age/(hammer?.34f:katana?.18f:.16f));
-                if(w.Windup>0) angle+=sign*Mathf.Lerp(122,18,Mathf.Pow(w.Windup/.36f,2));
+                if(w.Windup>0) angle+=sign*Mathf.Lerp(122,18,Mathf.Pow(w.Windup/w.Effective.Charge,2));
                 else if(progress<1)
                 {
                     float arc=hammer?-54:katana?(w.Combo==3?-100:w.Combo==2?72:-72):-35;

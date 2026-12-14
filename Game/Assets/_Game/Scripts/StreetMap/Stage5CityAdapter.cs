@@ -26,7 +26,8 @@ namespace Game.StreetMap
                 run.CityPistolUpgrade = CitySnapshot.Run.StartingWeaponId == "pistol-city";
             BindFirearmIdentity();
             var weapon = hero.GetComponent<WeaponController>();
-            if (run.CityWeapon != CityFirearm.Pistol || run.CityPistolUpgrade)
+            weapon.Loadout=run.Evolution;
+            if (run.Evolution!=null || run.CityWeapon != CityFirearm.Pistol || run.CityPistolUpgrade)
                 weapon.EquipCityFirearm(run.CityWeapon, run.CityPistolUpgrade);
             weapon.SetBlade(run.CityMelee);
             weapon.Module=run.ArsenalModule;

@@ -513,7 +513,8 @@ namespace Game.StreetMap
         {
             sewerStage = SewerStage.Load();
             sewerWeapon = player.GetComponent<WeaponController>();
-            if (run.CityWeapon != CityFirearm.Pistol || run.CityPistolUpgrade)
+            sewerWeapon.Loadout=run.Evolution;
+            if (run.Evolution!=null || run.CityWeapon != CityFirearm.Pistol || run.CityPistolUpgrade)
                 sewerWeapon.EquipCityFirearm(run.CityWeapon, run.CityPistolUpgrade);
             sewerWeapon.SetBlade(run.CityMelee);
             sewerWeapon.Module=run.ArsenalModule;
