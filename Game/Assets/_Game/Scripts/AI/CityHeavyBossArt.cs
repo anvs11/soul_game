@@ -14,7 +14,6 @@ namespace Game.AI
 
         private void LateUpdate()
         {
-            if(district>2) return;
             if(IsDead || !Skin.enabled)
             {
                 if(portrait!=null) portrait.enabled=false;
@@ -37,16 +36,29 @@ namespace Game.AI
             Vector2 look=phase==Phase.Spin?(Vector2)(Quaternion.Euler(0,0,SpinDegrees)*Vector2.right):
                 phase is Phase.Windup or Phase.Roll?aim:Look;
             int face=look.y>.68f?2:look.y<-.68f?0:1;
-            bool roll=phase is Phase.Roll or Phase.AcidRoll;
+            bool roll=phase==Phase.Roll || phase==Phase.AcidRoll && clock>=actionAt;
+            float rotation=phase==Phase.Roll?1-(actionAt-clock)/.65f:
+                (clock-actionAt)*CityBossTuning.PoliceSpeed*1.5f/CityBossTuning.PoliceRoll;
             float bob=Mathf.Abs(step)*.068f+Mathf.Sin(clock*4)*.022f;
             portrait.enabled=true;
             portrait.flipX=look.x<0;
             portrait.transform.localPosition=Vector3.up*(roll?0:.53f+bob-(phase==Phase.Windup?.15f:0));
-            portrait.transform.localRotation=Quaternion.Euler(0,0,roll?(look.x<0?1:-1)*360*(1-(actionAt-clock)/.65f):0);
+            portrait.transform.localRotation=Quaternion.Euler(0,0,roll?(look.x<0?1:-1)*360*rotation:0);
             portrait.transform.localScale=roll?new Vector3(.92f,.74f,1):
                 district==0?new Vector3(.9f,1.14f,1):Vector3.one;
             bool raised=phase is Phase.PoliceReload or Phase.Reload ||
                 (phase is Phase.IceVolley or Phase.FishVolley or Phase.Windup && actionAt-clock<.4f);
+            if(district==3)
+            {
+                raised=phase is Phase.Absorb or Phase.Flood or Phase.VineWindup;
+                portrait.color=Skin.color;
+                if(CoreOpen)
+                {
+                    float pulse=.5f+.5f*Mathf.Sin(clock*12);
+                    nucleus.color=Color.Lerp(new Color(1,.35f,.08f),new Color(1,.98f,.48f),pulse);
+                    nucleus.transform.localScale=Vector3.one*((.76f+.14f*pulse)/nucleus.sprite.bounds.size.x);
+                }
+            }
             portrait.sprite=HeavyFrames.Body(district,Stage,face,step,raised,roll);
             if(frost!=null) frost.sortingOrder=5;
             if(cue!=null) cue.sortingOrder=6;
@@ -67,6 +79,7 @@ namespace Game.AI
             var p=new CityPixels(104,96);
             if(district==0) Officer(p,stage,face,step,reload,roll);
             if(district==2) Giant(p,stage,face,step,reload);
+            if(district==3) Recluse(p,stage,face,step,reload);
             if(district==1) Butcher(p,stage,face,step,reload);
             string label="CITY heavy "+id;
             sprite=Sprite.Create(p.Finish(label),new Rect(0,0,104,96),Vector2.one*.5f,32,0,SpriteMeshType.FullRect);
@@ -128,6 +141,45 @@ namespace Game.AI
             for(int j=-3;j<=3;j++)p.Line(x+2*j,58,1,-10+2*Mathf.Abs(j),j%2==0?Snow:Ice,2);
             p.Oval(x,59,5,2,Ink);
         }
+        private static void Recluse(CityPixels p,int stage,int face,int step,bool raised)
+        {
+            int sap=stage==1?0x9fe128:stage==2?0xd4e22c:0xffb52b;
+            const int bark=0x493039,moss=0x636331;
+            for(int i=-1;i<=1;i+=2)
+            for(int k=0;k<4;k++)
+            {
+                int a=52+i*(24+k*5),y=k*18+10+(raised?8:step*i*3);
+                p.Line(47,31,i*(24+k*5),y-35,Ink,10);
+                p.Line(49,33,i*(24+k*5),y-35,bark,6);
+                p.Line(a-4,y,i*(7-k),k*6-7,Ink,7);
+                p.Line(a-2,y,i*(7-k),k*6-7,moss,4);
+                p.Line(a-1,y+2,i*(7-k),k*6-7,sap,1);
+                Round(p,a,y,6,6,bark,moss);
+                if(stage==3)p.Line(a,y,i*6,7,sap,2);
+            }
+            Round(p,52,39,30,30,bark,moss);
+            for(int j=-3;j<=3;j++)
+            {
+                int a=52+j*7;
+                p.Line(a-3,36,j*3,-25+Mathf.Abs(j)*3,Ink,7);
+                p.Line(a-2,36,j*3,-24+Mathf.Abs(j)*3,bark,5);
+                Round(p,a,54+3*(j%2),6,9,Shade,sap);
+                p.Box(a-2,57+3*(j%2),2,3,0xffffab);
+            }
+            int x=52+(face==1?7:0);
+            Round(p,x,64,16,16,bark,Shade);
+            for(int j=-2;j<=2;j++) p.Line(x+6*j,74,j*3,11-Mathf.Abs(j),moss,3);
+            if(face!=2)
+            {
+                p.Oval(x,63,12,8,Ink);
+                for(int i=-1;i<=1;i+=2)p.Line(x+3*i,64,i*5,3,sap,3);
+                for(int j=-2;j<=2;j++)p.Box(x+4*j,56,2,4,Light);
+            }
+            Round(p,52,31,15,14,bark,Ink);
+            for(int i=-1;i<=1;i+=2)p.Line(52,30,i*9,8,sap,2);
+            p.Glow(52,31,18,sap,.42f);
+        }
+
         private static void Giant(CityPixels p,int stage,int face,int step,bool raised)
         {
             int armor=stage==1?0x694047:stage==2?0x923c39:0xb22f28;

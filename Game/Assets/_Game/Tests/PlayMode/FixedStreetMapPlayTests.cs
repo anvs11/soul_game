@@ -45,7 +45,7 @@ namespace Game.Tests
             apply?.Invoke();
         }
     }
-    public sealed class FixedStreetMapPlayTests
+    public sealed partial class FixedStreetMapPlayTests
     {
         private GameBootstrap boot;
         [UnitySetUp]
@@ -2052,6 +2052,7 @@ namespace Game.Tests
 
         [UnityTest] public IEnumerator CityArt_Frost()=>ReviewBoss(1);
         [UnityTest] public IEnumerator CityArt_Giant()=>ReviewBoss(2);
+        [UnityTest] public IEnumerator CityArt_Recluse()=>ReviewBoss(3);
         private static void CaptureCity(Vector2 center,string label,float size,int width=1280)
         {
             if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
