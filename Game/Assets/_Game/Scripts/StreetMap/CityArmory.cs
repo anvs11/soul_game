@@ -151,6 +151,14 @@ namespace Game.StreetMap
             return nearest;
         }
 
+        private bool Discover(CityFamily family,out string notice)
+        {
+            notice=null;
+            if(run.Evolution==null || run.CityRuntime.Session.Discover(run.RunId,family))return true;
+            notice="Не удалось сохранить находку. Повторите подбор.";
+            return false;
+        }
+
         internal string Prompt(Vector2 position)
         {
             var item = Nearby(position);
@@ -173,6 +181,7 @@ namespace Game.StreetMap
             if(item.Blade.HasValue)
             {
                 var old=run.CityMelee;
+                if(!Discover((CityFamily)item.Blade.Value,out notice))return true;
                 view.EquipBlade(item.Blade.Value);
                 item.Marker.SetActive(false);
                 stock.Remove(item);
@@ -183,6 +192,7 @@ namespace Game.StreetMap
             else if (item.Weapon)
             {
                 var previous = screen.Player.ReadSnapshot();
+                if(!Discover(CityStats.Of(item.Family),out notice))return true;
                 var previousFamily = run.CityWeapon;
                 bool previousCityPistol = run.CityPistolUpgrade;
                 bool changesCaliber = previousFamily != item.Family;

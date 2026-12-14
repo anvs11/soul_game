@@ -638,6 +638,8 @@ namespace Game.StreetMap
             else if (run.IsInSewer)
             {
                 int stage = run.CitySegmentIndex;
+                if(run.Evolution!=null && run.IsLastCitySegment && room==Rooms[Rooms.Length-1])
+                    run.CityRuntime.Session.SewerParts(run.RunId);
                 Vector2 center = StreetMapLayout.Rooms[Array.IndexOf(Rooms, room) + 1].Center;
                 if (room.RoomId == "combat_b" && sewerStage.Ammo(stage) > 0)
                     Drop(room, PickupKind.Ammo, center, sewerStage.Ammo(stage));

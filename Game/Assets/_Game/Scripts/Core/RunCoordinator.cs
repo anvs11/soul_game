@@ -137,7 +137,7 @@ namespace Game.Core
             CityWeapon = CityFirearm.Pistol;
             CityMelee = CityBlade.Knife;
             ArsenalModule = request.IsFullCity ? Stage5.Session.SelectedModule : CityModule.Standard;
-            Evolution = request.IsFullCity && request.VisualPreview==CityVisualPreview.None ? new CityLoadout() : null;
+            Evolution = request.IsFullCity && request.VisualPreview==CityVisualPreview.None ? new CityLoadout(Stage5.Session.Level) : null;
             CityPistolUpgrade = false;
             CityArmorBonus = request.UseCityLayoutVariants && request.IsStage5City &&
                 Stage5.Session.Snapshot.Profile.UnlockedIds.Contains(CityProgressionSession.ArmorUpgradeId)
@@ -198,6 +198,7 @@ namespace Game.Core
                     if (pendingOutcome == RunOutcome.Victory)
                     {
                         bool repeat = CityRuntime.Session.Snapshot.Profile.UnlockedIds.Contains(SewerEntryService.BlueprintId);
+                        if(Evolution!=null && !AcceptSave(CityRuntime.Session.SewerParts(RunId).Failure))return;
                         if (!AcceptSave(CityRuntime.Session.CompleteSewer(RunId).Failure)) return;
                         SewerReward = repeat ? SewerEntryService.RepeatCrystals : 0;
                     }

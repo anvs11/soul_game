@@ -34,7 +34,7 @@ namespace Game.Tests
             for (int index = 2; index <= 5; index++)
                 Applied(city.EnterStage(new ProgressionCommandKey(cityId, "enter-" + index), "1-" + index));
             Applied(city.FinishRun(new ProgressionCommandKey(cityId, "finish"), RunOutcome.Victory));
-            Assert.That(repository.Load().Profile.schemaVersion, Is.EqualTo(1));
+            Assert.That(repository.Load().Profile.schemaVersion, Is.EqualTo(ProfileData.CurrentSchemaVersion));
             Assert.That(repository.Load().Profile.unlockedIds, Is.Empty);
 
             var ranch = Open("ranch-first");

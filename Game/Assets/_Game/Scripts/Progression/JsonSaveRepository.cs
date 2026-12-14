@@ -142,6 +142,17 @@ namespace Game.Progression
                 if (header != null && header.schemaVersion > ProfileData.CurrentSchemaVersion)
                     return new SaveLoadResult(SaveLoadStatus.IncompatibleSchema);
                 var profile = JsonUtility.FromJson<ProfileData>(json);
+                if(header!=null && header.schemaVersion==1 && profile!=null)
+                {
+                    var old=JsonUtility.FromJson<LegacyProfile>(json);
+                    old.integrity="";
+                    using var sha=SHA256.Create();
+                    string hash=Convert.ToBase64String(sha.ComputeHash(Utf8.GetBytes(JsonUtility.ToJson(old))));
+                    if(hash!=profile.integrity)return new SaveLoadResult(SaveLoadStatus.Corrupt);
+                    profile.components=0;
+                    profile.schemaVersion=ProfileData.CurrentSchemaVersion;
+                    if(profile.IsValid())return new SaveLoadResult(SaveLoadStatus.Ready,profile);
+                }
                 if (header != null && header.schemaVersion == ProfileData.CurrentSchemaVersion &&
                     profile != null && profile.IsValid() && profile.integrity == Checksum(profile))
                     return new SaveLoadResult(SaveLoadStatus.Ready, profile);
@@ -175,6 +186,22 @@ namespace Game.Progression
 
         private static bool IsIoError(Exception error) => error is IOException ||
             error is UnauthorizedAccessException || error is NotSupportedException;
+
+        [Serializable]
+        internal sealed class LegacyProfile
+        {
+            public int schemaVersion;
+            public long revision;
+            public int confirmedCrystals;
+            public string[] unlockedIds;
+            public string selectedWeaponId;
+            public string[] completedRegionIds;
+            public ActiveRunData activeRun;
+            public CheckpointReceipt[] checkpoints;
+            public RunReceipt[] finishedRuns;
+            public HomePurchaseReceipt[] homePurchases;
+            public string integrity;
+        }
 
         [Serializable]
         private sealed class SchemaHeader { public int schemaVersion = 0; }

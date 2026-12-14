@@ -255,6 +255,9 @@ namespace Game.Progression
                 room.SettlementPending = true;
                 var next = profile.Copy();
                 next.confirmedCrystals += room.Crystals;
+                if(run.Route==CityEconomy.FullRoute && checkpoint.RoomId=="elite" &&
+                    !CreditParts(next,run.Stage%5==2?1:run.Stage%5==4?2:0))
+                    return Reject(ProgressionFailure.ResourceFull);
                 next.checkpoints = next.checkpoints.Append(new CheckpointReceipt
                 {
                     runId = key.RunId, checkpointIndex = checkpoint.Index, stageId = checkpoint.StageId,

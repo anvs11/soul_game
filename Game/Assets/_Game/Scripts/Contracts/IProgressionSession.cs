@@ -92,7 +92,8 @@ namespace Game.Contracts
         ProfileIncompatible,
         AlreadyPurchased,
         OperationInProgress,
-        RegionLocked
+        RegionLocked,
+        InsufficientComponents
     }
 
     public sealed class ProgressionResult

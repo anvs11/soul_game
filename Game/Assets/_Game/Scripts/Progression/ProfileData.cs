@@ -8,7 +8,7 @@ namespace Game.Progression
     [Serializable]
     public sealed class ProfileData
     {
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
         public const int FutureRevivalPriceCrystals = 500;
         public const string DefaultWeaponId = "pistol";
 
@@ -23,6 +23,7 @@ namespace Game.Progression
         public RunReceipt[] finishedRuns = Array.Empty<RunReceipt>();
         public HomePurchaseReceipt[] homePurchases = Array.Empty<HomePurchaseReceipt>();
         public string integrity = "";
+        public int components;
 
         // A transaction replaces changed arrays instead of editing entries in place.
         internal ProfileData Copy() => (ProfileData)MemberwiseClone();
@@ -35,6 +36,7 @@ namespace Game.Progression
                 checkpoints == null || finishedRuns == null || homePurchases == null)
                 return false;
 
+            if(components<0 || !CityProgressionSession.ValidEvolution(unlockedIds))return false;
             if (activeRun.Exists && (!IsId(activeRun.runId) || !IsKnownSegment(activeRun.stageId)))
                 return false;
             var runIds = new HashSet<string>(StringComparer.Ordinal);

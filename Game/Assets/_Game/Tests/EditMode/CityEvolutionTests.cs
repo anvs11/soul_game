@@ -1,11 +1,57 @@
 using System;
 using Game.Combat;
+using Game.Contracts;
+using Game.Progression;
+using System.IO;
+using UnityEngine;
 using NUnit.Framework;
 
 namespace Game.Tests
 {
     public sealed class CityEvolutionTests
     {
+        [Test]
+        public void LegacyBalanceAndBranchesSurviveRestart()
+        {
+            string dir=Path.Combine(Path.GetDirectoryName(Application.dataPath),"TestResults","Evolution",Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var old=new JsonSaveRepository.LegacyProfile
+            {
+                schemaVersion=1, revision=1, confirmedCrystals=300, unlockedIds=new[]{"pistol-city"},
+                selectedWeaponId="pistol-city", completedRegionIds=new[]{"city"},activeRun=ActiveRunData.Empty,
+                checkpoints=Array.Empty<CheckpointReceipt>(),finishedRuns=Array.Empty<RunReceipt>(),
+                homePurchases=Array.Empty<HomePurchaseReceipt>(),integrity=""
+            };
+            using var sha=System.Security.Cryptography.SHA256.Create();
+            old.integrity=Convert.ToBase64String(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(old))));
+            File.WriteAllText(Path.Combine(dir,"profile-a.json"),JsonUtility.ToJson(old,true));
+            var repo=new JsonSaveRepository(dir);
+            var loaded=repo.Load().Profile;
+            Assert.AreEqual(0,loaded.components);
+            Assert.AreEqual("pistol-city",loaded.selectedWeaponId);
+            var session=new CityProgressionSession(()=>0,repo);
+            const CityFamily id=CityFamily.Knife;
+            Assert.AreEqual(ProgressionFailure.InsufficientComponents,session.Develop(new(null,"empty"),id,CityTier.II).Failure);
+            loaded.revision++;
+            loaded.components=13;
+            Assert.AreEqual(SaveWriteStatus.Saved,repo.TryCommit(1,loaded));
+            session=new CityProgressionSession(()=>0,repo);
+            Assert.AreEqual(ProgressionFailure.RegionLocked,session.Develop(new(null,"early"),id,CityTier.A).Failure);
+            foreach(var tier in new[]{CityTier.II,CityTier.A,CityTier.B})
+            {
+                var key=new ProgressionCommandKey(null,tier.ToString());
+                Assert.AreEqual(ProgressionStatus.Applied,session.Develop(key,id,tier).Status);
+                Assert.AreEqual(ProgressionStatus.Replayed,session.Develop(key,id,tier).Status);
+            }
+            Assert.AreEqual(CityTier.A,session.Level(id));
+            session.Develop(new(null,"switch"),id,CityTier.B,true);
+            session=new CityProgressionSession(()=>0,repo);
+            Assert.AreEqual(CityTier.B,session.Level(id));
+            Assert.IsTrue(session.Owns(id,CityTier.A));
+            Assert.AreEqual(0,session.Components);
+            Assert.AreEqual(0,session.Snapshot.Profile.ConfirmedCrystals);
+        }
+
         [Test]
         public void Matrix()
         {
