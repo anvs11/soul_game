@@ -2018,9 +2018,10 @@ namespace Game.Tests
                 {
                     if(stage>1) Apply(hp,200);
                     yield return Until(()=>boss.Stage==stage);
+                    if(district==2) hero.position=(Vector2)boss.transform.position+Vector2.left*4;
                     string prev="";
                     int key=0;
-                    int frames=district==1 && stage==3?240:district==2 && stage>=2?400:100;
+                    int frames=district==1 && stage==3?240:district==2 && stage>=2?480:district==3 && stage==3?440:100;
                     for(int i=0;i<frames;i++)
                     {
                         yield return null;
@@ -2035,6 +2036,11 @@ namespace Game.Tests
                             Assert.That(shot.GetComponent<SpriteRenderer>().sortingOrder,Is.GreaterThan(6));
                     }
                 }
+                if(district==2)
+                {
+                    Assert.That(boss.Flocks,Is.EqualTo(2));
+                    Assert.That(boss.RocketCount,Is.EqualTo(10));
+                }
                 Apply(hp,999);
                 yield return null;
                 Assert.That(boss==null || !boss.gameObject.activeInHierarchy || !boss.Portrait.enabled);
@@ -2045,6 +2051,7 @@ namespace Game.Tests
         }
 
         [UnityTest] public IEnumerator CityArt_Frost()=>ReviewBoss(1);
+        [UnityTest] public IEnumerator CityArt_Giant()=>ReviewBoss(2);
         private static void CaptureCity(Vector2 center,string label,float size,int width=1280)
         {
             if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;

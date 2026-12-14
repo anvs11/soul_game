@@ -88,11 +88,14 @@ namespace Game.AI
             for (int i=0;i<2;i++)
             {
                 var gun = guns[i] ??= CreateMarker("Экипировка",Color.white);
-                gun.sprite = heavy ? CityActorArt.Get("pod",new Color32(143,151,154,255),
-                    new[]{"ooooooo.","ocwwccoo","offfffoo","ocwwccoo","ooooooo."}) :
+                gun.sprite = heavy && Stage==2 ? CityActorArt.Get("motor",new Color32(133,155,177,255),
+                    new[]{"..oooooo...........","oocwwwcoooooooooooo","occccffocccccccocoo","offffffoooooooooooo","offcfffoffffffffffo","oocccccoooooooooooo","..ooosso...........",".....oso..........."}) :
+                    heavy ? CityActorArt.Get("pod",new Color32(143,151,154,255),
+                    new[]{"..ooooooooooo..","oocwccccccffoo.","ocfffsfffooroo.","ocfffsfffoorooo","ocfffsfffooroo.","ooffffffffffffo","..oooooooooooo."}) :
                     CityActorArt.Get("side",new Color32(169,184,199,255),new[]{"..o......o..","oooooooooooo","owwwwwwwwwco","occcffccccco","oooooo..oooo","ofo..o......","ofoo.o......","ooo........."});
                 gun.flipY=rotation.eulerAngles.z>90 && rotation.eulerAngles.z<270;
                 gun.sortingOrder = 5;
+                if(heavy && Stage==2 && i==1) { gun.enabled=false; continue; }
                 gun.transform.rotation = rotation;
                 float depth=!heavy && phase==Phase.PoliceReload?.31f:.65f;
                 ShowMarker(gun,Body.position+(Vector2)(rotation*new Vector2(depth,(i==0?-1:1)*(heavy && Stage==2?.21f:.63f))),

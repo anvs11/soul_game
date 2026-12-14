@@ -254,7 +254,8 @@ namespace Game.AI
                 return;
             }
             equipment ??= CreateMarker("Оружие с вертолёта", Color.gray);
-            equipment.sprite = CityActorArt.Solid;
+            equipment.sprite = CityActorArt.Get("buckle",new Color32(143,151,154,255),
+                new[]{"oooooooooooo","ocococococoo","owowowowowoo","oooooooooooo"});
             ShowMarker(equipment, Body.position, new Vector2(1.65f, .48f),
                 milestones == 1 ? new Color(.48f,.57f,.60f) : new Color(.79f,.54f,.26f));
             if (milestones == 1) StartMinigunBurst();
@@ -324,6 +325,8 @@ namespace Game.AI
             for (int i = 0; i < crows.Length; i++)
             {
                 var bird = crows[i];
+                bird.sortingOrder=8;
+                bird.flipY=flight>0 && Mathf.Sin(clock*28+i)>.2f;
                 Vector2 position = crowOrigin + aim * distance + Vector2.Perpendicular(aim) * ((i - 3) * .68f);
                 ShowMarker(bird, position, Vector2.one * .72f, Color.white);
                 if (flight < 0 || flight >= 1.8f || contacted || !HeroWithin(position, .68f)) continue;
@@ -337,6 +340,7 @@ namespace Game.AI
             for (int i = 0; i < crows.Length; i++)
             {
                 var bird = crows[i] ??= CreateArenaMarker("Ворон", false);
+                bird.flipY=false;
                 bird.sprite = CityActorArt.Crow;
                 ShowMarker(bird, crowOrigin + Vector2.right * ((i - 3) * .68f), Vector2.one * .66f, Color.white);
             }
@@ -349,7 +353,9 @@ namespace Game.AI
             var marker = CreateArenaMarker(acid ? "Кислота" : poison ? "Тухлая рыба" : "Ракетный удар", true);
             PaintCircle(marker, landing, radius, new Color(1f,.67f,.2f,.34f));
             var payload = CreateArenaMarker(acid ? "Сгусток" : poison ? "Рыба в полёте" : "Ракета в полёте", false);
-            payload.sprite = poison ? CityActorArt.Marlin : acid ? CityActorArt.Sweep(false) : CityActorArt.Solid;
+            payload.sprite = poison ? CityActorArt.Marlin : acid ? CityActorArt.Sweep(false) :
+                CityActorArt.Get("impact",Color.white,new[]{"oo........","owoooooooo","orwwwccrwo","owoooooooo","oo........"});
+            payload.sortingOrder=9;
             ground.Add(new GroundEffect { Center = landing, Marker = marker, Delay = clock + delay,
                 Origin = Body.position, Start = clock, Payload = payload,
                 Lifetime = lifetime, Radius = radius, Poison = poison, Acid = acid, Batch = sequence });
@@ -376,6 +382,8 @@ namespace Game.AI
                 if (clock < effect.Delay)
                 {
                     float progress = Mathf.InverseLerp(effect.Start, effect.Delay, clock);
+                    Vector2 tangent=effect.Center-effect.Origin+Vector2.up*(5-10*progress);
+                    effect.Payload.transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(tangent.y,tangent.x)*Mathf.Rad2Deg);
                     ShowMarker(effect.Payload, Vector2.Lerp(effect.Origin, effect.Center, progress) + Vector2.up * (5*progress*(1-progress)),
                         new Vector2(.48f, .27f), effect.Poison ? BatchTint(effect.Batch,1) : effect.Acid ? Color.green : new Color(1f,.55f,.13f));
                     continue;

@@ -14,7 +14,7 @@ namespace Game.AI
 
         private void LateUpdate()
         {
-            if(district>1) return;
+            if(district>2) return;
             if(IsDead || !Skin.enabled)
             {
                 if(portrait!=null) portrait.enabled=false;
@@ -66,6 +66,7 @@ namespace Game.AI
             if(Cache.TryGetValue(id,out var sprite)) return sprite;
             var p=new CityPixels(104,96);
             if(district==0) Officer(p,stage,face,step,reload,roll);
+            if(district==2) Giant(p,stage,face,step,reload);
             if(district==1) Butcher(p,stage,face,step,reload);
             string label="CITY heavy "+id;
             sprite=Sprite.Create(p.Finish(label),new Rect(0,0,104,96),Vector2.one*.5f,32,0,SpriteMeshType.FullRect);
@@ -126,6 +127,48 @@ namespace Game.AI
             p.Oval(x,56,9,7,Frost);
             for(int j=-3;j<=3;j++)p.Line(x+2*j,58,1,-10+2*Mathf.Abs(j),j%2==0?Snow:Ice,2);
             p.Oval(x,59,5,2,Ink);
+        }
+        private static void Giant(CityPixels p,int stage,int face,int step,bool raised)
+        {
+            int armor=stage==1?0x694047:stage==2?0x923c39:0xb22f28;
+            int edge=stage==1?0xaf7963:0xfa703b;
+            int x=52+(face==1?6:0);
+            for(int i=-1;i<=1;i+=2)
+            {
+                int a=52+i*16,y=6+Mathf.Max(0,i*step*6);
+                Round(p,a,y+15,12,16,Deep,Steel);
+                p.Frame(a-10,y+6,21,14,armor,Ink,edge);
+                p.Frame(a-11,y,24,9,Deep,Ink,Steel);
+                p.Box(a-6,y+1,13,2,Ink);
+            }
+            Round(p,52,48,31,26,Shade,Skin);
+            for(int i=-1;i<=1;i+=2)
+            {
+                int a=52+i*31,b=raised?42:31+i*step*4;
+                p.Line(a-5,56,-i*10,-24,Ink,8);
+                Round(p,a,b+4,12,15,Shade,Skin);
+                p.Frame(a-10,b-1,21,12,Steel,Ink,Rim);
+                Round(p,a,b-5,10,8,Deep,0x524446);
+                Round(p,a,58,16,16,Deep,armor);
+                p.Line(a-10,65,11,5,edge,2);
+                for(int k=-1;k<=1;k++)p.Box(a+k*7,54+Mathf.Abs(k)*2,3,3,Gold);
+                p.Line(52+i*20,60,-i*8,-29,Ink,7);
+                p.Line(53+i*20,60,-i*8,-29,0x573637,4);
+            }
+            p.Frame(28,27,48,9,Deep,Ink,Steel);
+            for(int j=0;j<5;j++)p.Frame(30+j*9,26,8,10,armor,Ink,edge);
+            if(face==2)p.Frame(35,42,34,29,Steel,Ink,Rim);
+            Round(p,x,69,18,18,Deep,Steel);
+            p.Line(x-12,78,10,5,Rim,2);
+            if(face==2)return;
+            for(int i=-1;i<=1;i+=2)
+            {
+                Round(p,x+i*7,71,7,7,0xb44224,Gold);
+                p.Box(x+i*7-2,70,3,4,0xfffbc5);
+                Round(p,x+i*10,57,6,6,Deep,Steel);
+            }
+            p.Frame(x-7,52,15,14,Steel,Ink,Rim);
+            for(int j=-1;j<=1;j++)p.Box(x+j*4,55,2,8,Ink);
         }
         private static void Officer(CityPixels p,int stage,int face,int step,bool reload,bool roll)
         {
