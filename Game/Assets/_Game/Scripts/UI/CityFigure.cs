@@ -294,6 +294,7 @@ namespace Game.UI
         private int district, direction;
         private float hurtUntil, actionUntil, fallenAt=-1, stride;
         private float movingUntil;
+        private CityHandPose hands;
         private SpriteRenderer dust,trim;
         private bool wasRolling;
         private float dustAt=-1;
@@ -331,6 +332,7 @@ namespace Game.UI
                 trim.sprite=CityActorArt.Solid;
                 trim.transform.localScale=new Vector3(.13f,.18f,1);
                 trim.transform.localPosition=Vector3.left*.21f;
+                hands=new CityHandPose(Layer("Grip",1),Layer("Support",1),Layer("Sweep",1));
                 weapon.Struck+=Strike;
             }
             last=transform.position;
@@ -360,8 +362,8 @@ namespace Game.UI
             push=target!=null?((Vector2)(transform.position-target.position)).normalized:
                 weapon!=null?-weapon.AimDirection:Vector2.zero;
         }
-        private void Shot(WeaponController who,Vector2 _) { if(who==weapon) actionUntil=Time.time+.14f; }
-        private void Strike() => actionUntil=Time.time+.24f;
+        private void Shot(WeaponController who,Vector2 _) { if(who==weapon) { hands.Contact(who); actionUntil=Time.time+.14f; } }
+        private void Strike() { hands.Contact(weapon); actionUntil=Time.time+.24f; }
 
         private void LateUpdate()
         {
@@ -443,17 +445,14 @@ namespace Game.UI
                 };
             }
             float angle=Mathf.Atan2(aim.y,aim.x)*Mathf.Rad2Deg;
-            if(knife && weapon.Windup>0) angle+=Mathf.Lerp(110,25,weapon.Windup/.36f);
-            else if(attack&&knife) angle+=Mathf.SmoothStep(weapon.Combo==3?-115:-85,95,(actionUntil-t)/.24f)*(weapon.Combo==2?-1:1);
             tool.transform.localRotation=Quaternion.Euler(0,0,angle);
             tool.flipY=aim.x<0;
             tool.transform.localScale=Vector3.one*((weapon!=null && weapon.Icon is not ("Knife" or "Gun"))?.9f:.64f)*ArtScale;
-            if(weapon!=null && !knife && weapon.DrawStrength>0)
-                tool.transform.localScale+=Vector3.up*(weapon.DrawStrength*.25f);
             tool.transform.localPosition=offset+tool.transform.localRotation*Vector3.right*(attack && !knife ? .54f : .68f);
             tool.sortingOrder=face.sortingOrder+(aim.y>.65f?-1:1);
+            hands?.Apply(weapon,tool,offset);
             if(trim!=null) trim.sortingOrder=tool.sortingOrder+1;
-            if(weapon!=null && weapon.Family!=CityFirearm.Bow && attack && !knife && actionUntil-t>.065f && hit==0)
+            if(tool.enabled && weapon!=null && weapon.Family!=CityFirearm.Bow && attack && !knife && actionUntil-t>.065f && hit==0)
             {
                 impact.enabled=true;
                 impact.transform.localPosition=tool.transform.localPosition+(Vector3)aim*.43f;

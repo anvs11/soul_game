@@ -1,4 +1,5 @@
 using System.Collections;
+using Game.Actors;
 using Game.Combat;
 using Game.Encounters;
 using Game.StreetMap;

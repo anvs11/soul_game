@@ -28,6 +28,7 @@ namespace Game.Combat
         }
         public int MagazineCapacity => definition.MagazineCapacity;
         public bool Selected { get; private set; } = true;
+        internal float ReloadFraction => IsReloading ? 1f-reloadRemaining/definition.ReloadSeconds : 0;
         public bool IsReloading => reloadRemaining > 0;
         public WeaponRuntimeState(WeaponDefinition definition)
         {
