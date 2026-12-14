@@ -180,6 +180,57 @@ namespace Game.UI
             else if(!undead) p.Box(x+5,35+neck,3,3,0xffcb68);
             else if(district==1) p.Frame(x-10,38+neck,22,5,coat);
             else p.Box(x-3,42+neck,4,4,ink);
+            if(role==3)
+            {
+                p.Frame(x-11,36+neck,23,9,0xc04337,ink,0xff8152);
+                p.Box(x-8,37+neck,20,2,0xfeba50);
+                p.Frame(12,13+y,10,5,0xffe6ae);
+            }
+            if(role==4)
+            {
+                p.Frame(8,8+y,16,15,0xf7dcc3,ink,0xfff9df);
+                p.Line(11,17+y,6,-5,0x972d36,2);
+                p.Box(17,10+y,2,6,0xc34642);
+                p.Frame(x-10,37+neck,21,8,0xe4d1bf,ink,0xffffff);
+                p.Line(x-6,37+neck,3,5,0x952930,2);
+            }
+            if(role==5)
+            {
+                p.Frame(x-11,36+neck,22,8,0x295a6f,ink,0x68a4bd);
+                p.Line(10,21+y,12,-8,0xf9cf55,3);
+                p.Box(10,13+y,12,2,0x2d5157);
+            }
+            if(role==6)
+            {
+                p.Box(12,13+y,9,8,0xeee9dd);
+                p.Line(16,20+y,-2,-8,0xa23339,3);
+                if(!back)
+                {
+                    p.Box(x-8,32+neck,19,1,ink);
+                    for(int i=side?1:-1;i<=1;i+=2)
+                    {
+                        p.Frame(x+5*i-4,28+neck,9,7,0x395261);
+                        p.Box(x+5*i,30+neck,2,3,0xffcf77);
+                    }
+                }
+            }
+            if(role==7)
+            {
+                p.Oval(x,37+neck,11,8,ink);
+                p.Oval(x,37+neck,10,7,0xe88d21);
+                p.Frame(x-12,34+neck,24,4,0xffc549);
+                p.Frame(x-3,36+neck,7,7,0xfffab5);
+                p.Box(9,14+y,14,2,0xf2bc48);
+            }
+            if(role==8)
+            {
+                p.Oval(x,35+neck,12,12,ink);
+                p.Oval(x,35+neck,11,11,0x704364);
+                p.Oval(x+(side?4:0),32+neck,8,7,back?0x57344d:ink);
+                if(!back) for(int j=0;j<2;j++) p.Box(x-5+j*8+(side?5:0),31+neck,3,3,0xffbe29);
+                p.Frame(4,11+y,9,11,0x392937,ink,0xba9456);
+                for(int j=0;j<3;j++)p.Box(5+j*3,12+y,1,9,0xbda270);
+            }
             if(role==1)
             {
                 p.Frame(x-11,36+neck,22,8,0x29697b,ink,0x80b5b9);

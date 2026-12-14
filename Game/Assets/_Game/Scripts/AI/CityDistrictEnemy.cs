@@ -33,9 +33,24 @@ namespace Game.AI
         internal int Bounces => bounces;
         internal int Shots => shots;
 
+        private SpriteRenderer figure;
+        private int artRole;
+        private Vector2 lastPosition;
+        private float pace;
+
         protected override void Awake()
         {
             base.Awake();
+            artRole=type switch
+            {
+                EnemyTypes.CartPusher=>3,EnemyTypes.MarketButcher=>4,EnemyTypes.Cleaner=>5,
+                EnemyTypes.Clerk=>6,EnemyTypes.ManholeThrower=>7,_=>8
+            };
+            Skin.forceRenderingOff=true;
+            figure=new GameObject("CITY District").AddComponent<SpriteRenderer>();
+            figure.transform.SetParent(transform,false);
+            figure.sortingOrder=Skin.sortingOrder;
+            lastPosition=transform.position;
             prop = CreateMarker("Held item", Color.white);
             prop.sortingOrder = Skin.sortingOrder + 1;
             prop.sprite = type switch
@@ -47,6 +62,24 @@ namespace Game.AI
                 EnemyTypes.ManholeThrower => CityActorArt.Cover,
                 _ => CityActorArt.Rat
             };
+        }
+
+        private void LateUpdate()
+        {
+            figure.enabled=Skin.enabled && !IsDead;
+            if(!figure.enabled || Time.timeScale==0) return;
+            float distance=Vector2.Distance(transform.position,lastPosition);
+            lastPosition=transform.position;
+            pace+=distance*6;
+            int step=distance>.001f?Mathf.RoundToInt(Mathf.Sin(pace)):0;
+            Vector2 look=state is State.Approach or State.Recover?Look:aim;
+            int face=look.y>.68f?2:look.y<-.68f?0:1;
+            figure.flipX=look.x<0;
+            int reach=state==State.Warn?-1:state is State.Attack or State.Dash || swingTime>0?1:0;
+            figure.sprite=Game.UI.CityFigure.Draw((artRole-1)/2,face,step,reach,artRole);
+            figure.transform.localPosition=Vector3.up*(reach<0?.16f:.27f);
+            figure.transform.localRotation=Quaternion.Euler(0,0,-look.x*reach*12);
+            figure.color=Skin.color;
         }
 
         private void AnimateItem(float dt)
