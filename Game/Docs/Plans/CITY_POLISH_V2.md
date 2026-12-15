@@ -9,7 +9,8 @@ After this work the `release/city-deploy-1` branch has a reproducible technical 
 ## Progress
 
 - [x] (2026-12-15) Checked out and verified the clean baseline commit `4d92809241d4b7b59b28145e0b975321d22e392a` on `release/city-deploy-1`; recorded prior EditMode 200/200, PlayMode 203/203 and Web build evidence.
-- [ ] POLISH-01: scoped visual capture directories, per-capture metadata, gallery generation from existing files, local link checker, reproducible 1x/0.5x capture helpers and tests.
+- [x] POLISH-01: scoped visual capture directories, per-capture metadata, gallery generation from existing files, local link checker, reproducible 1x/0.5x capture helpers and tests.
+  - Evidence: EditMode `CityVisualDiagnostics` 2/2 passed (`Game/TestResults/polish01-edit` / nested run moved; see `polish01-edit` run log), PlayMode `CityPolish_CaptureSequencesAreReproducibleAtOneAndHalfSpeed` passed with 72 isolated PNGs and validated gallery tree (`Game/TestResults/polish01-play2`).
 - [ ] POLISH-02: hand-weapon continuity in `CityHandPose.cs`, `CityFigure.cs`, `WeaponController.cs` with explicit anchors, nine-family grip table, action coverage and capture evidence.
 - [ ] POLISH-03: Clerk broadside oriented staple shape with continuous swept collision, existing burst/damage constants and tests.
 - [ ] POLISH-04: four-boss presentation scale study (current/+10/+20/+30%) around ground contact without collider or mechanic changes, captures and guard tests.

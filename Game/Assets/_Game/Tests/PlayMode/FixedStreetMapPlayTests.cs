@@ -65,6 +65,8 @@ namespace Game.Tests
         public IEnumerator TearDown()
         {
             Time.timeScale = 1;
+            Game.Diagnostics.CityVisualDiagnostics.CurrentSeed = 0;
+            Game.Diagnostics.CityVisualDiagnostics.ScaleVariant = "1x";
             if (boot != null) Object.Destroy(boot.gameObject);
             yield return null;
             var old = SceneManager.GetActiveScene();
@@ -173,9 +175,16 @@ namespace Game.Tests
                 camera.Render();
                 RenderTexture.active=target;
                 image.ReadPixels(new Rect(0,0,1280,720),0,0);
-                var args=Environment.GetCommandLineArgs();
-                var dir=Path.GetDirectoryName(args[Array.IndexOf(args,"-testResults")+1]);
-                File.WriteAllBytes(Path.Combine(dir,name+".png"),image.EncodeToPNG());
+                string test=TestContext.CurrentContext.Test.Name;
+                Game.Diagnostics.CityVisualDiagnostics.EnsureTest(test);
+                byte[] png=image.EncodeToPNG();
+                string scenario="shelter-"+name;
+                string directory=Game.Diagnostics.CityVisualDiagnostics.CaptureDirectory(scenario, Game.Diagnostics.CityVisualDiagnostics.ScaleVariant, test);
+                Game.Diagnostics.CityVisualDiagnostics.SavePng(name,png,1280,720,Vector2.zero,5,
+                    Time.time,Time.unscaledTime,scenario,enemy:"shelter",stage:name,variant:Game.Diagnostics.CityVisualDiagnostics.ScaleVariant,
+                    seed:Game.Diagnostics.CityVisualDiagnostics.CurrentSeed,kind:"visual-shelter",test:test);
+                string error;
+                Assert.That(Game.Diagnostics.CityVisualDiagnostics.ValidateGalleryLinks(directory,out error),Is.True,error);
             }
             finally
             {
@@ -2056,10 +2065,10 @@ namespace Game.Tests
         private static void CaptureCity(Vector2 center,string label,float size,int width=1280)
         {
             if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
-            var args=Environment.GetCommandLineArgs();
-            int index=Array.IndexOf(args,"-testResults");
-            if (index<0) return;
-            string file=Path.Combine(Path.GetDirectoryName(args[index+1]),label+".png");
+            string test=TestContext.CurrentContext.Test.Name;
+            Game.Diagnostics.CityVisualDiagnostics.EnsureTest(test);
+            string scenario=CaptureScenario(label);
+            if (!Game.Diagnostics.CityVisualDiagnostics.TryGetResultsRoot(out _)) return;
             var camera=Camera.main;
             var old=camera.transform.position;
             var zoom=camera.orthographicSize;
@@ -2076,7 +2085,14 @@ namespace Game.Tests
                 camera.Render();
                 RenderTexture.active=frame;
                 pixels.ReadPixels(new Rect(0,0,width,height),0,0);
-                File.WriteAllBytes(file,pixels.EncodeToPNG());
+                byte[] png=pixels.EncodeToPNG();
+                string directory=Game.Diagnostics.CityVisualDiagnostics.CaptureDirectory(scenario,
+                    Game.Diagnostics.CityVisualDiagnostics.ScaleVariant,test);
+                Game.Diagnostics.CityVisualDiagnostics.SavePng(label,png,width,height,center,size,
+                    Time.time,Time.unscaledTime,scenario,variant:Game.Diagnostics.CityVisualDiagnostics.ScaleVariant,
+                    seed:Game.Diagnostics.CityVisualDiagnostics.CurrentSeed,kind:"visual-gameplay",test:test);
+                string error;
+                Assert.That(Game.Diagnostics.CityVisualDiagnostics.ValidateGalleryLinks(directory,out error),Is.True,error);
             }
             finally
             {
@@ -2089,8 +2105,17 @@ namespace Game.Tests
             }
         }
 
+        private static string CaptureScenario(string label)
+        {
+            string[] parts=(label??"capture").Split('-');
+            if(parts.Length>=3 && parts[0] is "zone" or "item" or "tier" or "stage") return parts[0]+"-"+parts[1];
+            return parts.Length>=2 && parts[0] is "wide" or "side" or "motion" or "jump" or "roll" or "live" or "study" or "boss" or "hand"
+                ? parts[0] : parts[0];
+        }
+
         private IEnumerator StartVisualPreview(string label,int seed=0)
         {
+            Game.Diagnostics.CityVisualDiagnostics.CurrentSeed=seed;
             var home = Object.FindFirstObjectByType<HomeScreen>();
             if (home.IsShowingResult) home.PrimaryButton.onClick.Invoke();
             home.FixedSeedInput.text = seed.ToString();
@@ -2112,6 +2137,7 @@ namespace Game.Tests
 
         private IEnumerator StartCity(int seed)
         {
+            Game.Diagnostics.CityVisualDiagnostics.CurrentSeed=seed;
             var home = Object.FindFirstObjectByType<HomeScreen>();
             if (home.IsShowingResult) home.PrimaryButton.onClick.Invoke();
             home.FixedSeedInput.text = seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
