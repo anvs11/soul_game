@@ -1,0 +1,112 @@
+# CITY Combat & Visual Polish V2 Technical Foundation
+
+This ExecPlan is a living document. The sections `Progress`, `Surprises & Discoveries`, `Decision Log`, and `Outcomes & Retrospective` must be kept up to date as work proceeds. It follows `.agent/PLANS.md` from the repository root.
+
+## Purpose / Big Picture
+
+After this work the `release/city-deploy-1` branch has a reproducible technical base for the CITY art and combat polish pass: isolated visual diagnostic galleries with metadata and link checks, continuous hand/weapon posing for all nine weapon families, an oriented broadside hit shape for the Clerk's flying staples, a diagnostic scale study for the four big bosses, distinct visual personalities for the six district enemies, a decorated rooftop/helipad stage that stays outside combat collision, corrected sorting/sync of existing combat effects, and reproducible balance metric records for seeds 0, 17 and 42. Final hand-drawn replacement artwork and balance acceptance remain with the owner and Codex Astra; this plan never claims or performs that art pass.
+
+## Progress
+
+- [x] (2026-12-15) Checked out and verified the clean baseline commit `4d92809241d4b7b59b28145e0b975321d22e392a` on `release/city-deploy-1`; recorded prior EditMode 200/200, PlayMode 203/203 and Web build evidence.
+- [ ] POLISH-01: scoped visual capture directories, per-capture metadata, gallery generation from existing files, local link checker, reproducible 1x/0.5x capture helpers and tests.
+- [ ] POLISH-02: hand-weapon continuity in `CityHandPose.cs`, `CityFigure.cs`, `WeaponController.cs` with explicit anchors, nine-family grip table, action coverage and capture evidence.
+- [ ] POLISH-03: Clerk broadside oriented staple shape with continuous swept collision, existing burst/damage constants and tests.
+- [ ] POLISH-04: four-boss presentation scale study (current/+10/+20/+30%) around ground contact without collider or mechanic changes, captures and guard tests.
+- [ ] POLISH-05: visual-only district enemy personalities for six types with unchanged combat states and timings, tests and frames.
+- [ ] POLISH-06: non-physical rooftop/helipad dressing (markings, parapets, skyline, utilities, signage) outside the combat zone, captures and tests.
+- [ ] POLISH-07: technical sorting/sync fixes for existing combat effects plus reproducible balance metrics for seeds 0, 17 and 42 with specialization records.
+- [ ] Report `Game/Docs/CITY_POLISH_V2_TECH_REPORT.md`, review archive `Game/TestResults/CITY_POLISH_V2_REVIEW.zip`, extracted-link verification, full EditMode/PlayMode runs, local Web build, final commit and push to `origin/release/city-deploy-1`.
+
+## Surprises & Discoveries
+
+- Existing tests write flat PNG files directly into the `-testResults` directory (`CaptureCity`, `CaptureShelter`), so captures from different tests can overwrite one another and there is no metadata or automatic link check.
+- `CityHandPose.Apply` already handles recoil, reload dip, melee sweeps and bow draw, but only distinguishes melee/bow/pistol/support-in-reload; SMG, carbine, rifle and shotgun all share one generic one-hand-plus-conditional-second-hand layout.
+- `CityHeavyBossArt` controls a separate `portrait` renderer and leaves the physical `CircleCollider2D` and `Rigidbody2D` untouched, which makes presentation-only scale variants safe around ground contact.
+- `CityDistrictDressing.DressHelipad` creates only non-collider `Tile` sprites; the roof arena bounds and wall colliders come from `StreetMapScreen.CreateBossPractice` and the fixed layout.
+
+## Decision Log
+
+- Decision: keep existing test capture entry points (`CaptureCity`, `CaptureShelter`) compatible but route files into isolated subdirectories keyed by test/scenario/scale variant/run id, and regenerate an `index.html` gallery from files that already exist.
+  Rationale: existing tests remain unchanged in behavior while new isolation and metadata requirements are met without overwriting prior artifacts.
+  Date/Author: 2026-12-15 / OpenCode
+- Decision: implement the Clerk staple as an additive oriented request mode in `Projectile.cs`; all other weapons, enemies and bosses keep the original circular cast path.
+  Rationale: the owner only agreed to change the Clerk staple attack; other hits must remain identical.
+  Date/Author: 2026-12-15 / OpenCode
+- Decision: implement boss scale study as a diagnostic presentation scale factor with production default 1.0, anchored at the sprite's foot line, leaving colliders and mechanics untouched.
+  Rationale: variants are study candidates only and must not become production changes before owner acceptance.
+  Date/Author: 2026-12-15 / OpenCode
+- Decision: run automated balance metric scenarios with production stats and record the scenario kind separately from manual sessions.
+  Rationale: diagnostic boss practice damage (100 per hit) must never distort balance metrics.
+  Date/Author: 2026-12-15 / OpenCode
+
+## Outcomes & Retrospective
+
+Pending completion of the seven POLISH stages.
+
+## Context and Orientation
+
+Project root is `C:\Users\user\projects\soul_game`, Unity project is `Game`, Unity editor is `C:\Program Files\Unity\Hub\Editor\6000.3.28f1\Editor\Unity.exe`. Tests run in batch mode with `-runTests -testPlatform EditMode|PlayMode -testFilter <name> -testResults <dir>\results.xml -logFile <dir>\run.log`.
+
+Key files: `Game/Assets/_Game/Tests/PlayMode/FixedStreetMapPlayTests.cs` (capture helpers and art tests), `Game/Assets/_Game/Scripts/UI/CityHandPose.cs`, `Game/Assets/_Game/Scripts/UI/CityFigure.cs`, `Game/Assets/_Game/Scripts/Combat/WeaponController.cs`, `Game/Assets/_Game/Scripts/Combat/IProjectileSpawner.cs`, `Game/Assets/_Game/Scripts/Combat/Projectile.cs`, `Game/Assets/_Game/Scripts/Combat/ProjectilePool.cs`, `Game/Assets/_Game/Scripts/AI/CityDistrictEnemy.cs`, `Game/Assets/_Game/Scripts/AI/CityHeavyBossArt.cs`, `Game/Assets/_Game/Scripts/StreetMap/CityDistrictDressing.cs`, `Game/Assets/_Game/Scripts/StreetMap/Stage5PreviewController.cs`, `Game/Assets/_Game/Scripts/Actors/CityBurn.cs`, `Game/Assets/_Game/Scripts/StreetMap/CityCombatReport.cs`, and `Game/Assets/_Game/Scripts/Editor/CityWebBuildCommands.cs`.
+
+## Plan of Work
+
+Stage POLISH-01 adds `Game/Assets/_Game/Scripts/Diagnostics/CityVisualDiagnostics.cs` containing directory scoping, metadata JSON, HTML gallery generation and a local link validator. `CaptureCity` and `CaptureShelter` route through it. Tests verify isolation, metadata fields, existing-files-only gallery links and deterministic 1x/0.5x capture sequences.
+
+Stage POLISH-02 extends `CityHandPose` with grip classification, shoulder/wrist anchors per family and per-family main/support hand placement while preserving recoil, reload, bow tension and melee sweeps. `WeaponController` exposes grip/action state, `CityFigure` passes blocked states and anchors, and PlayMode tests iterate nine families across eight aim directions and action states, producing comparison frames.
+
+Stage POLISH-03 adds `Oriented`, `Width` and thickness fields to `ProjectileSpawnRequest`, keeping the original constructor unchanged. `Projectile.FixedUpdate` uses a swept oriented-box overlap path only when `Oriented` is true; `CityDistrictEnemy.ShootStaple` uses the oriented request with 3 staples per burst, 5 damage, speed 12, lifetime 1.5 s and 0.2 s spacing. Tests cover edge hits, misses, walls, diagonals, pool reuse and single damage application.
+
+Stage POLISH-04 adds `CityBossScaleStudy` with variant factors 1.0/1.1/1.2/1.3 and anchor-preserving application in `CityHeavyBossArt`; production default remains 1.0. Captures and tests cover all four bosses in practice arenas, guard unchanged colliders/body positions, and record candidate ratios.
+
+Stage POLISH-05 adds `CityEnemyPersonality` presentation values for the six district enemies, applied only to figure scale/slant/bob and held-item reach/pose inside `CityDistrictEnemy.LateUpdate`/`AnimateItem`. State timing, speeds, damage and colliders are unchanged; tests assert profiles and capture frames.
+
+Stage POLISH-06 extends `CityDistrictDressing.DressHelipad` with visual-only roof markings, parapets, skyline blocks with lit windows, cables, vents/pipes, technical boxes, signal lights, lift exit and roof signage placed outside the combat arena bounds. Tests assert no new colliders inside the arena and capture overview/exit/combat frames.
+
+Stage POLISH-07 corrects effect sorting/sync orders in `CityBurn` and boss ground/vine/volley visuals relative to actors/projectiles, adds `CityCombatMetricsCollector` with machine-readable JSON per room, and adds deterministic automated scenarios for seeds 0, 17 and 42 using production stats plus specialization records (increased-magazine starting ammo and Hammer stun + balance module).
+
+Final steps create the technical report, run targeted tests after each stage, run full EditMode and PlayMode suites, build the local Web player, assemble and validate the review archive, commit each stage separately, push normally, and verify remote HEAD equals local HEAD.
+
+## Concrete Steps
+
+From `C:\Users\user\projects\soul_game`:
+
+    & 'C:\Program Files\Unity\Hub\Editor\6000.3.28f1\Editor\Unity.exe' -batchmode -projectPath .\Game -runTests -testPlatform PlayMode -testFilter CityPolish -testResults .\Game\TestResults\polish-play\results.xml -logFile .\Game\TestResults\polish-play\run.log
+
+Full suites use the same command without `-testFilter`, EditMode uses `-testPlatform EditMode`, and the Web build uses `Game/Assets/_Game/Scripts/Editor/CityWebBuildCommands.cs` through Unity batchmode `-executeMethod Game.Editor.CityWebBuildCommands.BuildCityWeb` (verify exact method signature before running).
+
+Expected results: all new POLISH tests pass, EditMode count is at least 200 with 0 failures, PlayMode count is at least 203 with 0 failures, and the Web build report shows status succeeded with 0 errors.
+
+## Validation and Acceptance
+
+A reviewer can open any generated gallery `index.html` after extracting the review archive, follow every image link without 404s, and see captures separated by test, scenario, scale variant and run id with JSON metadata. Tests demonstrate the Clerk staple's broadside edge hit hitbox, misses, wall collisions and pool behavior; boss scale tests demonstrate factor application and unchanged physics; district personality tests demonstrate visual-only application; rooftop tests demonstrate no added colliders inside the arena; balance metric JSON records contain all required fields for seeds 0, 17 and 42 and are marked as automated diagnostics rather than manual runs.
+
+## Idempotence and Recovery
+
+Capture and gallery generation only writes inside `Game/TestResults`, creating scoped subdirectories and rewriting `index.html` from existing files; it never deletes files. Test saves use unique `Guid` directories. Diagnostic overrides (`CityBossScaleStudy`) default to production values and are reset in `finally` blocks. If a batch-mode Unity run is interrupted, rerun it into a fresh results directory; existing checkpoint result folders (`checkpoint-edit-02`, `checkpoint-play-01`) are never overwritten.
+
+## Artifacts and Notes
+
+Baseline verified before changes:
+
+    HEAD = origin/release/city-deploy-1 = 4d92809241d4b7b59b28145e0b975321d22e392a
+    EditMode checkpoint-edit-02: 200/200 passed
+    PlayMode checkpoint-play-01: 203/203 passed (2458 PNG captures)
+    Web build 20261215-112252-9042bc0b: succeeded, 0 errors
+
+## Interfaces and Dependencies
+
+`Game/Assets/_Game/Scripts/Diagnostics/CityVisualDiagnostics.cs`: static capture service with `BeginScenario`, `Capture`, `CaptureSequence` helpers, `WriteMetadata`, `BuildGallery`, `ValidateGalleryLinks` and `GripComparison` support.
+
+`Game/Assets/_Game/Scripts/UI/CityHandPose.cs`: extended with `CityGrip` classification, `GripFor(CityFamily, bool)`, `Grip`, `ShoulderAnchor`, `SupportAnchor`, `MainWrist`, `SupportWrist`, `Visible` and blocked-state reset.
+
+`Game/Assets/_Game/Scripts/Combat/IProjectileSpawner.cs`: `ProjectileSpawnRequest` gains read-only `Oriented`, `BroadWidth`, `Thickness` fields and an overloaded constructor while the original constructor stays source-compatible.
+
+`Game/Assets/_Game/Scripts/AI/CityBossScaleStudy.cs`: static study controller with `Variant` enum, `Factor(variant)`, `SetVariant`, `Reset`, `ApplyPresentationScale` and candidate ratio metadata.
+
+`Game/Assets/_Game/Scripts/AI/CityEnemyPersonality.cs`: static profile table for six district enemy ids with proportions, slant, bob amplitude and weapon reach/offset.
+
+`Game/Assets/_Game/Scripts/StreetMap/CityCombatMetricsCollector.cs`: records per-room JSON metrics (enemy kill time, room time, boss fight time, ammo spent, hits/misses, damage taken, stamina spent, deaths, weapon/tier/specialization/module) with `scenarioKind` distinguishing automated diagnostic from manual runs.
+
+All changes stay inside the Unity project `Game` and existing architecture; no existing tests are deleted or weakened.
