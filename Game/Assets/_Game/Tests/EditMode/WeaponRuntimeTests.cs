@@ -27,6 +27,32 @@ namespace Game.Tests
             Assert.That(state.Magazine, Is.EqualTo(8)); Assert.That(state.ReserveAmmo, Is.EqualTo(8));
             Assert.IsFalse(state.IsReloading);
         }
+
+        [Test]
+        public void CityEvolution_ExchangePreservesCooldownAndReloadConservesAmmo()
+        {
+            foreach(CityTier tier in System.Enum.GetValues(typeof(CityTier)))
+            for(int id=3;id<9;id++)
+            {
+                var v=new CityStats((CityFamily)id,tier);
+                var first=new WeaponRuntimeState(definition,v);
+                Assert.IsTrue(first.TryFire(spawner,default));
+                var swapped=new WeaponRuntimeState(definition,v);
+                swapped.RestoreForEncounter(first.Magazine,first.ReserveAmmo,first.Stamina,false);
+                swapped.KeepTiming(first);
+                Assert.IsFalse(swapped.TryFire(spawner,default));
+                while(swapped.Magazine>0)
+                {
+                    swapped.Advance(v.Interval);
+                    Assert.IsTrue(swapped.TryFire(spawner,default));
+                }
+                swapped.Advance(0);
+                Assert.IsTrue(swapped.IsReloading);
+                swapped.Advance(v.Reload);
+                Assert.AreEqual(System.Math.Min(v.Capacity,v.Reserve),swapped.Magazine);
+                Assert.AreEqual(v.Reserve,swapped.Magazine+swapped.ReserveAmmo);
+            }
+        }
         [Test] public void EightShotsThenFullReloadTransfersOnlyAtCompletion()
         {
             EmptyMagazine(); Assert.That(state.Magazine, Is.Zero); Assert.That(state.ReserveAmmo, Is.EqualTo(16));

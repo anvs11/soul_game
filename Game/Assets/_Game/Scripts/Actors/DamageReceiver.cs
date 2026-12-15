@@ -57,9 +57,15 @@ namespace Game.Actors
             initialArmor += amount;
             state = new HealthState(initialHealth, initialArmor);
         }
-        public DamageResult ApplyDamage(in DamagePacket packet)
+        public DamageResult ApplyDamage(in DamagePacket packet) => Receive(in packet,false);
+
+        // An existing status has its own clock. Respect phase immunity and damage adjustment
+        // without consuming or extending the grace period between direct hits.
+        internal DamageResult StatusTick(int source) => Receive(new DamagePacket(source,2f,protectionSecondsOverride:0),true);
+
+        private DamageResult Receive(in DamagePacket packet,bool periodic)
         {
-            if (!isActiveAndEnabled || !CanReceiveHits || Time.timeAsDouble < protectedUntil) return default;
+            if (!isActiveAndEnabled || !CanReceiveHits || (!periodic && Time.timeAsDouble < protectedUntil)) return default;
             var adjusted = adjustment == null ? packet : new DamagePacket(packet.SourceActorId,
                 adjustment.AdjustDamage(in packet), packet.DamageType, packet.AttackId, packet.ProtectionSecondsOverride,
                 packet.ProjectileHitNormal);
@@ -68,7 +74,7 @@ namespace Game.Actors
                     adjusted.DamageType,packet.AttackId,packet.ProtectionSecondsOverride,packet.ProjectileHitNormal);
             var result = State.ApplyDamage(in adjusted);
             if (!result.Applied) return result;
-            protectedUntil = Time.timeAsDouble + (packet.ProtectionSecondsOverride ?? protectionSeconds);
+            if(!periodic)protectedUntil = Time.timeAsDouble + (packet.ProtectionSecondsOverride ?? protectionSeconds);
             if ((packet.DamageType is DamageType.Fire or DamageType.Toxic) && !result.Killed)
                 (GetComponent<CityBurn>() ?? gameObject.AddComponent<CityBurn>()).Ignite(packet.SourceActorId,packet.DamageType==DamageType.Toxic);
             LastSource = packet.SourceActorId;

@@ -64,7 +64,7 @@ namespace Game.Actors
             if (untilTick > 0) return;
             --ticks;
             untilTick += .56f;
-            receiver.ApplyDamage(new DamagePacket(sourceId, 2f, protectionSecondsOverride: 0));
+            receiver.StatusTick(sourceId);
             if (ticks == 0 || receiver.IsDead) OnDisable();
         }
 

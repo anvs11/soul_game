@@ -10,6 +10,25 @@ namespace Game.Tests
     public sealed partial class FixedStreetMapPlayTests
     {
         [UnityTest]
+        public IEnumerator CityEvolution_TicksKeepDirectHitProtection()
+        {
+            var target=new GameObject("CITY status test");
+            try
+            {
+                target.SetActive(false);
+                var receiver=target.AddComponent<Game.Actors.DamageReceiver>();
+                receiver.Configure(100,0,10);
+                target.SetActive(true);
+                var hit=new DamagePacket(1,10,DamageType.Fire);
+                Assert.IsTrue(receiver.ApplyDamage(hit).Applied);
+                yield return new WaitForSeconds(1.85f);
+                Assert.AreEqual(84f,receiver.Health);
+                Assert.IsFalse(receiver.ApplyDamage(hit).Applied);
+            }
+            finally {Object.Destroy(target);}
+        }
+
+        [UnityTest]
         public IEnumerator CityEvolution_Equipment()
         {
             yield return StartVisualPreview("Арсенал и прыгун");

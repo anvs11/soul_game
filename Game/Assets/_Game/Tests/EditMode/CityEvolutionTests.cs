@@ -1,6 +1,7 @@
 using System;
 using Game.Combat;
 using Game.Contracts;
+using Game.Core;
 using Game.Progression;
 using System.IO;
 using UnityEngine;
@@ -50,6 +51,41 @@ namespace Game.Tests
             Assert.IsTrue(session.Owns(id,CityTier.A));
             Assert.AreEqual(0,session.Components);
             Assert.AreEqual(0,session.Snapshot.Profile.ConfirmedCrystals);
+        }
+
+        [Test]
+        public void ComponentsFollowSettlementAndSurviveDefeat()
+        {
+            var s=new CityProgressionSession(()=>0);
+            var points=Array.Empty<ProgressionTransitionPoint>();
+            int total=0;
+            foreach(string run in new[]{"practice","defeat","complete"})
+            {
+                ProgressionCommandKey Key(string action)=>new(run,action);
+                void Applied(ProgressionResult result)=>Assert.AreEqual(ProgressionStatus.Applied,result.Status,result.Failure.ToString());
+                Applied(s.StartRun(Key("start"),17,points,run!="practice"));
+                Assert.AreEqual(ProgressionFailure.WrongPhase,
+                    s.Develop(new(null,"blocked-"+run),CityFamily.Knife,CityTier.II).Failure);
+                int count=run=="complete"?15:3;
+                for(int i=0;i<count;i++)
+                {
+                    string stage=CityEconomy.FullRoute[i];
+                    if(i>0)Applied(s.EnterStage(Key("enter-"+i),stage));
+                    Applied(s.ClearCheckpoint(Key("mixed-"+i),new ProgressionCheckpoint(stage,"combat_a",i*2)));
+                    Assert.AreEqual(total,s.Components);
+                    var end=new ProgressionCheckpoint(stage,"elite",i*2+1);
+                    Applied(s.ClearCheckpoint(Key("clear-"+i),end));
+                    if(run!="practice")total+=i%5==2?1:i%5==4?2:0;
+                    Assert.AreEqual(ProgressionStatus.Replayed,s.ClearCheckpoint(Key("repeat-"+i),end).Status);
+                    Assert.AreEqual(total,s.Components);
+                }
+                Applied(s.FinishRun(Key("finish"),run=="complete"?RunOutcome.Victory:RunOutcome.Defeat));
+                Assert.AreEqual(total,s.Components);
+            }
+            Assert.AreEqual(10,total);
+            Assert.AreEqual(ProgressionStatus.Applied,s.SewerParts("complete").Status);
+            Assert.AreEqual(ProgressionStatus.Replayed,s.SewerParts("complete").Status);
+            Assert.AreEqual(12,s.Components);
         }
 
         [Test]
