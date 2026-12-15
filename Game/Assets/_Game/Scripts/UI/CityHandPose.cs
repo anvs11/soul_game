@@ -3,6 +3,33 @@ using UnityEngine;
 
 namespace Game.UI
 {
+    internal enum CityGrip
+    {
+        KnifeOneHand,
+        KatanaTwoHand,
+        HammerTwoHand,
+        PistolExtended,
+        SubmachineGunTwoHand,
+        CarbineShoulder,
+        RifleTwoHand,
+        ShotgunTwoHand,
+        BowDraw
+    }
+
+    internal enum CityHandAction
+    {
+        Idle,
+        Moving,
+        Firing,
+        Reloading,
+        Melee,
+        BowDraw,
+        Blocked,
+        Dodging,
+        Switching,
+        Dead
+    }
+
     // Pure presentation. Only an accepted action in WeaponController starts a contact pose.
     internal sealed class CityHandPose
     {
@@ -12,6 +39,24 @@ namespace Game.UI
         private string active;
         private float at=-10;
         private Vector2 locked;
+
+        internal CityGrip Grip { get; private set; } = CityGrip.KnifeOneHand;
+        internal CityHandAction Action { get; private set; } = CityHandAction.Idle;
+        internal Vector2 Aim { get; private set; } = Vector2.down;
+        internal Vector2 ShoulderAnchor { get; private set; }
+        internal Vector2 SupportAnchor { get; private set; }
+        internal Vector2 MainWrist { get; private set; }
+        internal Vector2 SupportWrist { get; private set; }
+        internal float Recoil01 { get; private set; }
+        internal float Reach { get; private set; }
+        internal bool Visible { get; private set; }
+        internal bool HasSupport => second != null && second.enabled;
+        internal SpriteRenderer MainHand => first;
+        internal SpriteRenderer SupportHand => second;
+        internal SpriteRenderer SweepRenderer => trail;
+        internal string ActiveIcon => active;
+        internal int ResetCount { get; private set; }
+
         internal CityHandPose(SpriteRenderer a,SpriteRenderer b,SpriteRenderer fx)
         {
             first=a; second=b; trail=fx;
@@ -26,24 +71,97 @@ namespace Game.UI
             first.sprite=second.sprite=glove;
             first.transform.localScale=second.transform.localScale=Vector3.one*.2f;
         }
+
+        internal static CityGrip GripFor(CityFamily family) => family switch
+        {
+            CityFamily.Knife => CityGrip.KnifeOneHand,
+            CityFamily.Katana => CityGrip.KatanaTwoHand,
+            CityFamily.Hammer => CityGrip.HammerTwoHand,
+            CityFamily.Pistol => CityGrip.PistolExtended,
+            CityFamily.SubmachineGun => CityGrip.SubmachineGunTwoHand,
+            CityFamily.Carbine => CityGrip.CarbineShoulder,
+            CityFamily.Rifle => CityGrip.RifleTwoHand,
+            CityFamily.Shotgun => CityGrip.ShotgunTwoHand,
+            CityFamily.Bow => CityGrip.BowDraw,
+            _ => CityGrip.KnifeOneHand
+        };
+
+        internal static bool UsesSupportHand(CityGrip grip) =>
+            grip is CityGrip.KatanaTwoHand or CityGrip.HammerTwoHand or CityGrip.SubmachineGunTwoHand
+                or CityGrip.CarbineShoulder or CityGrip.RifleTwoHand or CityGrip.ShotgunTwoHand or CityGrip.BowDraw;
+
+        internal static float ShoulderBack(CityGrip grip) => grip switch
+        {
+            CityGrip.KnifeOneHand => .16f,
+            CityGrip.KatanaTwoHand => .28f,
+            CityGrip.HammerTwoHand => .30f,
+            CityGrip.PistolExtended => .13f,
+            CityGrip.SubmachineGunTwoHand => .22f,
+            CityGrip.CarbineShoulder => .32f,
+            CityGrip.RifleTwoHand => .30f,
+            CityGrip.ShotgunTwoHand => .28f,
+            CityGrip.BowDraw => .18f,
+            _ => .2f
+        };
+
         internal void Contact(WeaponController w)
         {
+            if(w==null) return;
             active=w.Icon;
             at=Time.time;
             locked=w.AimDirection;
         }
 
-        internal void Apply(WeaponController w,SpriteRenderer item,Vector3 offset)
+        internal void ResetPose()
+        {
+            ResetCount++;
+            active=null;
+            at=-10;
+            locked=default;
+            first.enabled=second.enabled=trail.enabled=false;
+            Visible=false;
+            Recoil01=0;
+            Action=CityHandAction.Switching;
+        }
+
+        internal void ClearContact()
+        {
+            active=null;
+            at=-10;
+            locked=default;
+        }
+
+        private void Block(CityHandAction action)
         {
             first.enabled=second.enabled=trail.enabled=false;
-            if(!item.enabled || active!=w.Icon) at=-10;
-            if(!item.enabled)return;
+            Visible=false;
+            Recoil01=0;
+            Action=action;
+        }
+
+        internal void Apply(WeaponController w,SpriteRenderer item,Vector3 offset,
+            bool blocked=false,CityHandAction blockedAction=CityHandAction.Blocked,bool moving=false)
+        {
+            if(first==null || second==null || trail==null || item==null) return;
+            first.enabled=second.enabled=trail.enabled=false;
+            if(blocked || !item.enabled || w==null)
+            {
+                Block(blocked ? blockedAction : CityHandAction.Idle);
+                return;
+            }
+            if(active!=w.Icon) at=-10;
             bool melee=w.State.IsMelee,bow=!melee && w.Family==CityFirearm.Bow;
             float age=Time.time-at, reload=w.State.ReloadFraction;
             Vector2 aim=age<.13f?locked:w.AimDirection;
+            if(aim.sqrMagnitude<.0001f) aim=Vector2.down;
+            Aim=aim;
             float sign=aim.x<0?-1:1;
             float angle=Mathf.Atan2(aim.y,aim.x)*Mathf.Rad2Deg;
             float reach=.68f;
+            Grip=GripFor(w.ActiveFamily);
+            Recoil01=0;
+            Action=CityHandAction.Idle;
+            bool reloading=reload>0 || w.State.IsReloading;
             if(melee)
             {
                 bool hammer=w.Blade==CityBlade.Hammer,katana=w.Blade==CityBlade.Katana;
@@ -62,11 +180,14 @@ namespace Game.UI
                     trail.sortingOrder=8;
                     trail.color=hammer?new Color(1,.7f,.32f):w.Combo==3?new Color(1,.28f,.22f):Color.white;
                 }
+                Action=(w.Windup>0 || progress<1)?CityHandAction.Melee:CityHandAction.Idle;
             }
             else if(bow)
             {
                 item.sprite=Draw(w.DrawStrength,age<.13f || w.State.Magazine==0,w.Loadout?[CityFamily.Bow]??CityTier.I);
                 reach=.63f+.08f*w.DrawStrength;
+                Action=reloading?CityHandAction.Reloading:
+                    (w.DrawStrength>0 || age<.13f)?CityHandAction.BowDraw:CityHandAction.Idle;
             }
             else
             {
@@ -79,16 +200,42 @@ namespace Game.UI
                 float dip=Mathf.Sin(reload*Mathf.PI);
                 angle+=sign*(kick*12*weight-51*dip);
                 reach-=.14f*kick*weight+.22f*dip;
+                Recoil01=kick*weight;
+                Action=reloading?CityHandAction.Reloading:
+                    (age<.14f && age>=0f && kick>.01f)?CityHandAction.Firing:CityHandAction.Idle;
             }
+            if(Action==CityHandAction.Idle && moving) Action=CityHandAction.Moving;
+            Reach=reach;
             var rotation=Quaternion.Euler(0,0,angle);
             item.transform.localRotation=rotation;
             item.transform.localPosition=offset+rotation*Vector3.right*reach;
             first.enabled=true;
-            second.enabled=bow || (melee?w.Blade!=CityBlade.Knife:w.Family!=CityFirearm.Pistol || reload>0);
+            bool support=bow || UsesSupportHand(Grip) || (Grip==CityGrip.PistolExtended && reloading);
+            second.enabled=support;
+            first.sortingLayerID=second.sortingLayerID=trail.sortingLayerID=item.sortingLayerID;
             first.sortingOrder=second.sortingOrder=item.sortingOrder+1;
-            first.transform.localPosition=item.transform.localPosition+rotation*new Vector3(bow?.17f:melee?-.36f:-.17f,melee||bow?0:-.09f*sign);
-            second.transform.localPosition=item.transform.localPosition+rotation*new Vector3(
-                bow?-.08f-.36f*w.DrawStrength:melee?-.17f:.12f,melee||bow?0:-(.08f+.32f*Mathf.Sin(reload*Mathf.PI))*sign);
+            first.flipX=second.flipX=aim.x<0;
+            first.transform.localScale=second.transform.localScale=Vector3.one*.2f;
+            Vector3 itemPos=item.transform.localPosition;
+            float mainAlong=bow?.17f:melee?-.36f:Grip==CityGrip.CarbineShoulder?-.20f:-.17f;
+            float mainLateral=melee||bow?0f:-.09f*sign;
+            float supportAlong=bow?-.08f-.36f*w.DrawStrength:melee?-.17f:Grip switch
+            {
+                CityGrip.SubmachineGunTwoHand=>.18f,
+                CityGrip.CarbineShoulder=>.20f,
+                CityGrip.RifleTwoHand=>.20f,
+                CityGrip.ShotgunTwoHand=>.22f,
+                _=>.12f
+            };
+            float supportLateral=melee||bow?0f:-(.08f+.32f*Mathf.Sin(reload*Mathf.PI))*sign;
+            first.transform.localPosition=itemPos+rotation*new Vector3(mainAlong,mainLateral,0);
+            second.transform.localPosition=itemPos+rotation*new Vector3(supportAlong,supportLateral,0);
+            MainWrist=(Vector2)first.transform.localPosition;
+            SupportWrist=(Vector2)second.transform.localPosition;
+            ShoulderAnchor=(Vector2)(itemPos+rotation*new Vector3(-ShoulderBack(Grip),0,0));
+            float supportAnchorAlong=Grip==CityGrip.CarbineShoulder?-.04f:supportAlong;
+            SupportAnchor=(Vector2)(itemPos+rotation*new Vector3(supportAnchorAlong,0,0));
+            Visible=true;
         }
 
         private static Sprite Draw(float pull,bool empty,CityTier tier)

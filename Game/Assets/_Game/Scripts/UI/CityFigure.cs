@@ -299,6 +299,10 @@ namespace Game.UI
         private bool wasRolling;
         private float dustAt=-1;
         private Vector3 dustPoint;
+        internal CityHandPose Hands => hands;
+        internal SpriteRenderer Tool => tool;
+        internal SpriteRenderer Face => face;
+        internal void ApplyPoseNow() => LateUpdate();
         internal void Bind(int zone,Transform hero=null)
         {
             district=zone;
@@ -334,6 +338,7 @@ namespace Game.UI
                 trim.transform.localPosition=Vector3.left*.21f;
                 hands=new CityHandPose(Layer("Grip",1),Layer("Support",1),Layer("Sweep",1));
                 weapon.Struck+=Strike;
+                weapon.GripChanged+=GripChanged;
             }
             last=transform.position;
             face.sprite=CityFigure.Draw(zone,0,0);
@@ -351,9 +356,14 @@ namespace Game.UI
         private void OnDisable() => WeaponController.Fired-=Shot;
         private void OnDestroy()
         {
-            if(weapon!=null) weapon.Struck-=Strike;
+            if(weapon!=null)
+            {
+                weapon.Struck-=Strike;
+                weapon.GripChanged-=GripChanged;
+            }
             if(health!=null) health.DamageApplied-=Hurt;
         }
+        private void GripChanged(CityFamily _) => hands?.ResetPose();
         private void Hurt(DamageResult damage)
         {
             if(!damage.Applied) return;
@@ -450,7 +460,8 @@ namespace Game.UI
             tool.transform.localScale=Vector3.one*((weapon!=null && weapon.Icon is not ("Knife" or "Gun"))?.9f:.64f)*ArtScale;
             tool.transform.localPosition=offset+tool.transform.localRotation*Vector3.right*(attack && !knife ? .54f : .68f);
             tool.sortingOrder=face.sortingOrder+(aim.y>.65f?-1:1);
-            hands?.Apply(weapon,tool,offset);
+            hands?.Apply(weapon,tool,offset,dead||rolling,
+                dead?CityHandAction.Dead:rolling?CityHandAction.Dodging:CityHandAction.Blocked,t<movingUntil);
             if(trim!=null) trim.sortingOrder=tool.sortingOrder+1;
             if(tool.enabled && weapon!=null && weapon.Family!=CityFirearm.Bow && attack && !knife && actionUntil-t>.065f && hit==0)
             {

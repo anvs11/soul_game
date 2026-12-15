@@ -11,7 +11,8 @@ After this work the `release/city-deploy-1` branch has a reproducible technical 
 - [x] (2026-12-15) Checked out and verified the clean baseline commit `4d92809241d4b7b59b28145e0b975321d22e392a` on `release/city-deploy-1`; recorded prior EditMode 200/200, PlayMode 203/203 and Web build evidence.
 - [x] POLISH-01: scoped visual capture directories, per-capture metadata, gallery generation from existing files, local link checker, reproducible 1x/0.5x capture helpers and tests.
   - Evidence: EditMode `CityVisualDiagnostics` 2/2 passed (`Game/TestResults/polish01-edit` / nested run moved; see `polish01-edit` run log), PlayMode `CityPolish_CaptureSequencesAreReproducibleAtOneAndHalfSpeed` passed with 72 isolated PNGs and validated gallery tree (`Game/TestResults/polish01-play2`).
-- [ ] POLISH-02: hand-weapon continuity in `CityHandPose.cs`, `CityFigure.cs`, `WeaponController.cs` with explicit anchors, nine-family grip table, action coverage and capture evidence.
+- [x] POLISH-02: hand-weapon continuity in `CityHandPose.cs`, `CityFigure.cs`, `WeaponController.cs` with explicit anchors, nine-family grip table, action coverage and capture evidence.
+  - Evidence: `CityPolish_HandsCoverNineFamiliesDirectionsAndActions` passed (117 PNGs across 9 families × 8 aims, moving/firing/reloading/switching/dodging/bow draw/dead) in `Game/TestResults/polish02-play`; legacy `CityArt_Hands` passed (450 frames) in `Game/TestResults/polish02-legacy`. Before frames remain in `checkpoint-play-01/item-*.png`.
 - [ ] POLISH-03: Clerk broadside oriented staple shape with continuous swept collision, existing burst/damage constants and tests.
 - [ ] POLISH-04: four-boss presentation scale study (current/+10/+20/+30%) around ground contact without collider or mechanic changes, captures and guard tests.
 - [ ] POLISH-05: visual-only district enemy personalities for six types with unchanged combat states and timings, tests and frames.
@@ -23,6 +24,7 @@ After this work the `release/city-deploy-1` branch has a reproducible technical 
 
 - Existing tests write flat PNG files directly into the `-testResults` directory (`CaptureCity`, `CaptureShelter`), so captures from different tests can overwrite one another and there is no metadata or automatic link check.
 - `CityHandPose.Apply` already handles recoil, reload dip, melee sweeps and bow draw, but only distinguishes melee/bow/pistol/support-in-reload; SMG, carbine, rifle and shotgun all share one generic one-hand-plus-conditional-second-hand layout.
+- PlayMode coroutines resume after `Update` and before `LateUpdate` in this batch runner, and `WaitForEndOfFrame` is rejected; deterministic pose assertions therefore call `CityCombatFigure.ApplyPoseNow()` after the input frame instead of relying on `LateUpdate` timing.
 - `CityHeavyBossArt` controls a separate `portrait` renderer and leaves the physical `CircleCollider2D` and `Rigidbody2D` untouched, which makes presentation-only scale variants safe around ground contact.
 - `CityDistrictDressing.DressHelipad` creates only non-collider `Tile` sprites; the roof arena bounds and wall colliders come from `StreetMapScreen.CreateBossPractice` and the fixed layout.
 
@@ -30,6 +32,9 @@ After this work the `release/city-deploy-1` branch has a reproducible technical 
 
 - Decision: keep existing test capture entry points (`CaptureCity`, `CaptureShelter`) compatible but route files into isolated subdirectories keyed by test/scenario/scale variant/run id, and regenerate an `index.html` gallery from files that already exist.
   Rationale: existing tests remain unchanged in behavior while new isolation and metadata requirements are met without overwriting prior artifacts.
+  Date/Author: 2026-12-15 / OpenCode
+- Decision: add deterministic diagnostics hooks (`WeaponController.DiagnosticAim`, `CityCombatFigure.ApplyPoseNow`) while keeping production input and LateUpdate behavior unchanged.
+  Rationale: batchmode tests resume before `LateUpdate`; explicit evaluation makes grip, flip, anchor and action assertions reproducible without changing live combat.
   Date/Author: 2026-12-15 / OpenCode
 - Decision: implement the Clerk staple as an additive oriented request mode in `Projectile.cs`; all other weapons, enemies and bosses keep the original circular cast path.
   Rationale: the owner only agreed to change the Clerk staple attack; other hits must remain identical.

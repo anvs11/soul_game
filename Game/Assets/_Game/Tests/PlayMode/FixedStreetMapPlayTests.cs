@@ -29,8 +29,8 @@ namespace Game.Tests
     public sealed class MapTestCommands : MonoBehaviour, IPlayerInputSource
     {
         public Vector2 Move;
-        public bool Attack, Switch;
-        public PlayerCommand ReadCommand() => new PlayerCommand(Move, attackHeld: Attack, switchPressed: Switch);
+        public bool Attack, Switch, Dodge;
+        public PlayerCommand ReadCommand() => new PlayerCommand(Move, attackHeld: Attack, switchPressed: Switch, dodgePressed: Dodge);
     }
     // The batch Editor can route automatic events away from the unfocused Game View.
     [DefaultExecutionOrder(-1000)]

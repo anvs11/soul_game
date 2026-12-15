@@ -1,6 +1,7 @@
 using System;
 using Game.Actors;
 using Game.Input;
+using Game.UI;
 using UnityEngine;
 namespace Game.Combat
 {
@@ -29,8 +30,14 @@ namespace Game.Combat
         internal CityLoadout Loadout { get; set; }
         internal bool UrbanPistol { get; private set; }
         internal CityFamily ActiveFamily=>State.IsMelee?(CityFamily)Blade:CityStats.Of(Family);
+        internal CityGrip CurrentGrip=>CityHandPose.GripFor(ActiveFamily);
+        internal string GripId=>CurrentGrip.ToString();
+        internal bool IsBowDrawing=>Family==CityFirearm.Bow && DrawStrength>0;
+        internal float ReloadProgress=>State.ReloadFraction;
+        internal event Action<CityFamily> GripChanged;
         internal CityStats Effective=>new(ActiveFamily,Loadout?[ActiveFamily]??CityTier.I,Module,UrbanPistol);
         internal CityModule Module { get; set; }
+        internal Vector2? DiagnosticAim { get; set; }
         internal float DrawStrength { get; private set; }
         internal float Windup { get; private set; }
         internal int Combo { get; private set; }
@@ -50,6 +57,7 @@ namespace Game.Combat
             Blade=value;
             CancelGestures();
             Changed?.Invoke();
+            GripChanged?.Invoke(ActiveFamily);
         }
         private void CancelGestures()
         {
@@ -88,6 +96,7 @@ namespace Game.Combat
             Family=family;
             CancelGestures();
             Changed?.Invoke();
+            GripChanged?.Invoke(ActiveFamily);
         }
         internal void EnableCityCriticals(int seed)
         {
@@ -129,6 +138,7 @@ namespace Game.Combat
             {
                 CancelGestures();
                 State.SetSelected(!State.Selected);
+                GripChanged?.Invoke(ActiveFamily);
             }
             if(!permissions.CanAttack) CancelGestures();
             State.Advance(Time.deltaTime, command.AttackHeld);
@@ -141,6 +151,8 @@ namespace Game.Combat
                 if (offset.sqrMagnitude > .0001f) { aim = offset.normalized; }
             }
             else if (command.Move.sqrMagnitude > .0001f) aim = command.Move.normalized;
+            if (DiagnosticAim.HasValue && DiagnosticAim.Value.sqrMagnitude > .0001f)
+                aim = DiagnosticAim.Value.normalized;
             if (permissions.CanAttack && command.AttackHeld && TorchReadyMode)
             {
                 if (torchCooldown <= 0)
