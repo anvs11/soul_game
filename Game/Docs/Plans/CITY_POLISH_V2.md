@@ -13,7 +13,8 @@ After this work the `release/city-deploy-1` branch has a reproducible technical 
   - Evidence: EditMode `CityVisualDiagnostics` 2/2 passed (`Game/TestResults/polish01-edit` / nested run moved; see `polish01-edit` run log), PlayMode `CityPolish_CaptureSequencesAreReproducibleAtOneAndHalfSpeed` passed with 72 isolated PNGs and validated gallery tree (`Game/TestResults/polish01-play2`).
 - [x] POLISH-02: hand-weapon continuity in `CityHandPose.cs`, `CityFigure.cs`, `WeaponController.cs` with explicit anchors, nine-family grip table, action coverage and capture evidence.
   - Evidence: `CityPolish_HandsCoverNineFamiliesDirectionsAndActions` passed (117 PNGs across 9 families × 8 aims, moving/firing/reloading/switching/dodging/bow draw/dead) in `Game/TestResults/polish02-play`; legacy `CityArt_Hands` passed (450 frames) in `Game/TestResults/polish02-legacy`. Before frames remain in `checkpoint-play-01/item-*.png`.
-- [ ] POLISH-03: Clerk broadside oriented staple shape with continuous swept collision, existing burst/damage constants and tests.
+- [x] POLISH-03: Clerk broadside oriented staple shape with continuous swept collision, existing burst/damage constants and tests.
+  - Evidence: `Game/TestResults/polish03-play` — all 7 `CityPolish_OrientedStaple*` tests passed (edge hit the circular radius misses, out-of-width miss, wall stop without tunneling, diagonal width, pool limit/reuse/validation, exactly one 5-damage hit, contract constants); regression `Game/TestResults/polish03-regress` `Projectile|District` 26/26 passed.
 - [ ] POLISH-04: four-boss presentation scale study (current/+10/+20/+30%) around ground contact without collider or mechanic changes, captures and guard tests.
 - [ ] POLISH-05: visual-only district enemy personalities for six types with unchanged combat states and timings, tests and frames.
 - [ ] POLISH-06: non-physical rooftop/helipad dressing (markings, parapets, skyline, utilities, signage) outside the combat zone, captures and tests.
@@ -27,6 +28,7 @@ After this work the `release/city-deploy-1` branch has a reproducible technical 
 - PlayMode coroutines resume after `Update` and before `LateUpdate` in this batch runner, and `WaitForEndOfFrame` is rejected; deterministic pose assertions therefore call `CityCombatFigure.ApplyPoseNow()` after the input frame instead of relying on `LateUpdate` timing.
 - `CityHeavyBossArt` controls a separate `portrait` renderer and leaves the physical `CircleCollider2D` and `Rigidbody2D` untouched, which makes presentation-only scale variants safe around ground contact.
 - `CityDistrictDressing.DressHelipad` creates only non-collider `Tile` sprites; the roof arena bounds and wall colliders come from `StreetMapScreen.CreateBossPractice` and the fixed layout.
+- Batch Unity exits with code 198 (`No valid Unity Editor license found`) when the offline validity period of `%LOCALAPPDATA%\Unity\licenses\UnityEntitlementLicense.xml` lapses; this machine has no `Unity_lic.ulf`, so the fix is launching Unity Hub (`shell:AppsFolder\UnityTechnologies.UnityHub_2vrhnee42bhxm!UnityHub`) to refresh the entitlement token, after which `-batchmode -runTests` works again. The Licensing Client log (`%LOCALAPPDATA%\Unity\Unity.Licensing.Client.log`) shows `LicenseGroupOfflineValidityPeriodIsExpired` and `401 Token not found in cache` for diagnosis.
 
 ## Decision Log
 

@@ -25,7 +25,8 @@ namespace Game.Combat
             if (!isActiveAndEnabled || prefab == null || active.Count >= maxActive ||
                 !Finite(request.Position.x) || !Finite(request.Position.y) ||
                 !Finite(request.Direction.x) || !Finite(request.Direction.y) || request.Direction.sqrMagnitude < .000001f ||
-                !Positive(request.Speed) || !Positive(request.Lifetime) || !Positive(request.Radius)) return false;
+                !Positive(request.Speed) || !Positive(request.Lifetime) || !Positive(request.Radius) ||
+                (request.Oriented && (!Positive(request.BroadWidth) || !Positive(request.Thickness)))) return false;
             EnsurePool();
             var projectile = pool.Get();
             active.Add(projectile);

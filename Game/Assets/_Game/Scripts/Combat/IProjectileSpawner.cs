@@ -11,11 +11,17 @@ namespace Game.Combat
         public readonly CombatFaction Faction;
         public readonly DamagePacket Damage;
         internal readonly bool Arrow;
+        // Additive oriented mode: a broadside rectangle for the Clerk staple only.
+        // The original constructor keeps every other projectile on the circular cast path.
+        internal readonly bool Oriented;
+        internal readonly float BroadWidth, Thickness;
         public ProjectileSpawnRequest(Vector2 position, Vector2 direction, float speed, float lifetime,
-            float radius, LayerMask hitMask, int ownerActorId, CombatFaction faction, DamagePacket damage, bool arrow=false)
+            float radius, LayerMask hitMask, int ownerActorId, CombatFaction faction, DamagePacket damage, bool arrow=false,
+            bool oriented=false, float broadWidth=0, float thickness=0)
         {
             Position = position; Direction = direction; Speed = speed; Lifetime = lifetime;
             Radius = radius; HitMask = hitMask; OwnerActorId = ownerActorId; Faction = faction; Damage = damage; Arrow=arrow;
+            Oriented = oriented; BroadWidth = broadWidth; Thickness = thickness;
         }
     }
     public interface IProjectileSpawner { bool TrySpawn(in ProjectileSpawnRequest request); }

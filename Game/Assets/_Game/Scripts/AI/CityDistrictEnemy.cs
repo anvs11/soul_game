@@ -27,6 +27,20 @@ namespace Game.AI
         private float trailTime, swingTime;
         internal float TurnSeconds { get; set; } = .35f;
         internal float StapleSeconds { get; set; } = .20f;
+        // Clerk staple constants: the burst keeps 3 staples, 5 damage, speed 12,
+        // 1.5 s lifetime and 0.2 s spacing; only the hit shape becomes broadside.
+        internal const float StapleSpeed = 12f;
+        internal const float StapleLifetime = 1.5f;
+        internal const float StapleDamage = 5f;
+        internal const float StapleRadius = .24f;
+        // 0.8 tile broadside across motion; thickness keeps the 10x6 sprite aspect
+        // and matches the previous circular hit diameter (0.48).
+        internal const float StapleBroadWidth = .8f;
+        internal const float StapleThickness = .48f;
+        internal static ProjectileSpawnRequest StapleRequest(Vector2 position, Vector2 direction, LayerMask hitMask,
+            int ownerActorId) => new ProjectileSpawnRequest(position, direction, StapleSpeed, StapleLifetime,
+            StapleRadius, hitMask, ownerActorId, CombatFaction.Enemy, new DamagePacket(ownerActorId, StapleDamage),
+            oriented: true, broadWidth: StapleBroadWidth, thickness: StapleThickness);
         internal bool InFlight => state == State.Attack;
         internal Vector2 PayloadPosition => payloadPosition;
         private ProjectilePool shotsPool;
@@ -274,9 +288,7 @@ namespace Game.AI
         private void ShootStaple()
         {
             if (timer > .00001f) return;
-            Vector2 heading = aim;
-            var request = new ProjectileSpawnRequest(Body.position, heading, 12, 1.5f, .24f,
-                World | (1 << HeroMotor.gameObject.layer), ActorId, CombatFaction.Enemy, new DamagePacket(ActorId, 5));
+            var request = StapleRequest(Body.position, aim, World | (1 << HeroMotor.gameObject.layer), ActorId);
             shotsPool.TrySpawn(in request);
             if (++shots == 3) Recover();
             else timer += StapleSeconds;

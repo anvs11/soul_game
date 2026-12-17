@@ -1,6 +1,7 @@
 using System.Collections;
 using System.IO;
 using Game.Actors;
+using Game.AI;
 using Game.Combat;
 using Game.Diagnostics;
 using Game.StreetMap;
@@ -332,6 +333,231 @@ namespace Game.Tests
                 Time.timeScale = oldScale;
                 CityVisualDiagnostics.ScaleVariant = "1x";
             }
+        }
+
+        // ---- POLISH-03: oriented broadside staple for the Clerk ----
+
+        private static GameObject NewOrientedTemplate()
+        {
+            var template = new GameObject("Polish oriented staple template");
+            template.SetActive(false);
+            template.AddComponent<Projectile>();
+            return template;
+        }
+
+        private static ProjectilePool NewOrientedPool(GameObject template, int capacity)
+        {
+            var host = new GameObject("Polish oriented staple pool");
+            var pool = host.AddComponent<ProjectilePool>();
+            pool.Configure(template.GetComponent<Projectile>(), capacity);
+            return pool;
+        }
+
+        private static DamageReceiver NewStapleTarget(Vector2 position, out GameObject body)
+        {
+            body = new GameObject("Polish staple target");
+            body.SetActive(false);
+            body.transform.position = position;
+            body.AddComponent<ActorIdentity>();
+            body.AddComponent<CircleCollider2D>().radius = .05f;
+            var receiver = body.AddComponent<DamageReceiver>();
+            receiver.Configure(100, 0, 0);
+            body.SetActive(true);
+            Physics2D.SyncTransforms();
+            return receiver;
+        }
+
+        private static LayerMask StapleMask => (1 << 0) | LayerMask.GetMask("World");
+
+        private static ProjectileSpawnRequest CircularStaple(Vector2 position, Vector2 direction, LayerMask mask, int owner)
+            => new ProjectileSpawnRequest(position, direction, 12, 1.5f, .24f, mask, owner,
+                CombatFaction.Enemy, new DamagePacket(owner, 5));
+
+        private static void DestroyPolishObjects(params GameObject[] bodies)
+        {
+            foreach (var body in bodies) if (body != null) Object.Destroy(body);
+        }
+
+        [UnityTest]
+        public IEnumerator CityPolish_OrientedStapleCatchesBroadsideEdgeThatCircularCastMisses()
+        {
+            Vector2 origin = new Vector2(500, 500);
+            var template = NewOrientedTemplate();
+            var pool = NewOrientedPool(template, 4);
+            GameObject body = null;
+            try
+            {
+                // Lateral offset .32 sits between the old circular radius (.24) and the
+                // new half broadside width (.40): the edge of the rectangle must catch it.
+                var receiver = NewStapleTarget(origin + new Vector2(2, .32f), out body);
+                Assert.IsTrue(pool.TrySpawn(CityDistrictEnemy.StapleRequest(origin, Vector2.right, StapleMask, 7)));
+                yield return new WaitForSeconds(.6f);
+                Assert.That(receiver.Health, Is.EqualTo(95f),
+                    "the broadside edge must catch a target the circular radius cannot reach.");
+                Assert.That(pool.ActiveCount, Is.Zero, "the staple must end its flight on the hit.");
+                Object.Destroy(body);
+                body = null;
+                Physics2D.SyncTransforms();
+
+                receiver = NewStapleTarget(origin + new Vector2(2, .32f), out body);
+                Assert.IsTrue(pool.TrySpawn(CircularStaple(origin, Vector2.right, StapleMask, 7)));
+                yield return new WaitForSeconds(.6f);
+                Assert.That(receiver.Health, Is.EqualTo(100f),
+                    "the untouched circular path must keep missing the same lateral offset.");
+                Assert.That(pool.ActiveCount, Is.EqualTo(1), "the circular staple must fly past, still in flight.");
+            }
+            finally
+            {
+                DestroyPolishObjects(body, template, pool.gameObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CityPolish_OrientedStapleMissesTargetsBesideItsWidth()
+        {
+            Vector2 origin = new Vector2(500, 600);
+            var template = NewOrientedTemplate();
+            var pool = NewOrientedPool(template, 4);
+            GameObject body = null;
+            try
+            {
+                // Offset .50 clears the half width (.40) plus the target radius (.05).
+                var receiver = NewStapleTarget(origin + new Vector2(2, .50f), out body);
+                Assert.IsTrue(pool.TrySpawn(CityDistrictEnemy.StapleRequest(origin, Vector2.right, StapleMask, 7)));
+                yield return new WaitForSeconds(.6f);
+                Assert.That(receiver.Health, Is.EqualTo(100f), "nothing outside the broadside width may be hit.");
+                Assert.That(pool.ActiveCount, Is.EqualTo(1), "the staple must fly past an out-of-width target.");
+            }
+            finally
+            {
+                DestroyPolishObjects(body, template, pool.gameObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CityPolish_OrientedStapleStopsAtWorldWallBeforeTargetsBehindIt()
+        {
+            Vector2 origin = new Vector2(500, 700);
+            var template = NewOrientedTemplate();
+            var pool = NewOrientedPool(template, 4);
+            GameObject body = null, wall = null;
+            try
+            {
+                wall = new GameObject("Polish staple wall");
+                wall.layer = LayerMask.NameToLayer("World");
+                wall.transform.position = origin + Vector2.right;
+                wall.AddComponent<BoxCollider2D>().size = new Vector2(.5f, 4f);
+                var receiver = NewStapleTarget(origin + new Vector2(2, 0), out body);
+                Physics2D.SyncTransforms();
+                Assert.IsTrue(pool.TrySpawn(CityDistrictEnemy.StapleRequest(origin, Vector2.right, StapleMask, 7)));
+                yield return new WaitForSeconds(.6f);
+                Assert.That(receiver.Health, Is.EqualTo(100f), "the staple must not reach targets behind the wall.");
+                Assert.That(pool.ActiveCount, Is.Zero,
+                    "the oriented sweep must end the flight at the wall instead of tunneling through it.");
+            }
+            finally
+            {
+                DestroyPolishObjects(body, wall, template, pool.gameObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CityPolish_OrientedStapleDiagonalFlightKeepsWidthAcrossMotion()
+        {
+            Vector2 origin = new Vector2(500, 800);
+            Vector2 direction = new Vector2(1, 1).normalized;
+            Vector2 across = new Vector2(-direction.y, direction.x);
+            var template = NewOrientedTemplate();
+            var pool = NewOrientedPool(template, 4);
+            GameObject nearBody = null, farBody = null;
+            try
+            {
+                // The far target sits outside the width earlier along the path, the near
+                // target sits inside it later: one diagonal staple must pass then hit.
+                var far = NewStapleTarget(origin + direction * 1.2f + across * .50f, out farBody);
+                var near = NewStapleTarget(origin + direction * 2f + across * .32f, out nearBody);
+                Assert.IsTrue(pool.TrySpawn(CityDistrictEnemy.StapleRequest(origin, direction, StapleMask, 7)));
+                yield return new WaitForSeconds(.6f);
+                Assert.That(far.Health, Is.EqualTo(100f), "diagonal flight must keep missing outside its width.");
+                Assert.That(near.Health, Is.EqualTo(95f), "diagonal flight must keep catching inside its width.");
+                Assert.That(pool.ActiveCount, Is.Zero, "the hit must end the diagonal flight.");
+            }
+            finally
+            {
+                DestroyPolishObjects(nearBody, farBody, template, pool.gameObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CityPolish_OrientedStaplePoolLimitsActiveAndReusesInstances()
+        {
+            Vector2 origin = new Vector2(500, 900);
+            var template = NewOrientedTemplate();
+            var pool = NewOrientedPool(template, 2);
+            try
+            {
+                var shot = new ProjectileSpawnRequest(origin, Vector2.right, 12, .2f, .24f, StapleMask, 7,
+                    CombatFaction.Enemy, new DamagePacket(7, 5), oriented: true, broadWidth: .8f, thickness: .48f);
+                Assert.IsTrue(pool.TrySpawn(shot));
+                Assert.IsTrue(pool.TrySpawn(shot));
+                Assert.IsFalse(pool.TrySpawn(shot), "the pool must refuse staples beyond its active limit.");
+                Assert.That(pool.ActiveCount, Is.EqualTo(2));
+                yield return new WaitForSeconds(.4f);
+                Assert.That(pool.ActiveCount, Is.Zero, "expired staples must return to the pool.");
+                Assert.IsTrue(pool.TrySpawn(shot), "released instances must be reusable.");
+                Assert.IsTrue(pool.TrySpawn(shot));
+                Assert.That(pool.ActiveCount, Is.EqualTo(2));
+                Assert.That(pool.TotalCount, Is.LessThanOrEqualTo(4), "reuse must not grow the pool without bound.");
+                var broken = new ProjectileSpawnRequest(origin, Vector2.right, 12, .2f, .24f, StapleMask, 7,
+                    CombatFaction.Enemy, new DamagePacket(7, 5), oriented: true, broadWidth: 0, thickness: .48f);
+                Assert.IsFalse(pool.TrySpawn(broken), "an oriented staple without a broadside width must be rejected.");
+            }
+            finally
+            {
+                DestroyPolishObjects(template, pool.gameObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CityPolish_OrientedStapleAppliesExactlyOneHitPerStaple()
+        {
+            Vector2 origin = new Vector2(500, 1000);
+            var template = NewOrientedTemplate();
+            var pool = NewOrientedPool(template, 4);
+            GameObject body = null;
+            try
+            {
+                var receiver = NewStapleTarget(origin + new Vector2(1.5f, 0), out body);
+                Assert.IsTrue(pool.TrySpawn(CityDistrictEnemy.StapleRequest(origin, Vector2.right, StapleMask, 7)));
+                yield return new WaitForSeconds(.5f);
+                Assert.That(receiver.Health, Is.EqualTo(95f), "one staple must deal exactly one 5 damage hit.");
+                Assert.That(pool.ActiveCount, Is.Zero, "a single-hit staple must not keep flying after contact.");
+            }
+            finally
+            {
+                DestroyPolishObjects(body, template, pool.gameObject);
+            }
+        }
+
+        [Test]
+        public void CityPolish_OrientedStapleKeepsClerkContractAndLeavesOtherRequestsCircular()
+        {
+            var oriented = CityDistrictEnemy.StapleRequest(Vector2.zero, Vector2.right, 0, 7);
+            Assert.That(oriented.Oriented, Is.True);
+            Assert.That(oriented.BroadWidth, Is.EqualTo(.8f));
+            Assert.That(oriented.Thickness, Is.EqualTo(.48f));
+            Assert.That(oriented.Speed, Is.EqualTo(12f));
+            Assert.That(oriented.Lifetime, Is.EqualTo(1.5f));
+            Assert.That(oriented.Radius, Is.EqualTo(.24f));
+            Assert.That(oriented.Damage.Amount, Is.EqualTo(5f));
+            Assert.That(oriented.Faction, Is.EqualTo(CombatFaction.Enemy));
+            Assert.That(oriented.OwnerActorId, Is.EqualTo(7));
+
+            var plain = new ProjectileSpawnRequest(Vector2.zero, Vector2.right, 12, 1.5f, .24f, 0, 7,
+                CombatFaction.Enemy, new DamagePacket(7, 5));
+            Assert.That(plain.Oriented, Is.False, "every other projectile must stay on the circular cast path.");
+            Assert.That(plain.BroadWidth, Is.Zero);
+            Assert.That(plain.Thickness, Is.Zero);
         }
 
         private static void AssertFinite(Vector2 value, string label)
