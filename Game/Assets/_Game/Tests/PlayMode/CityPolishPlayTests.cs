@@ -1,8 +1,10 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using Game.Actors;
 using Game.AI;
 using Game.Combat;
+using Game.Core;
 using Game.Diagnostics;
 using Game.StreetMap;
 using Game.UI;
@@ -558,6 +560,160 @@ namespace Game.Tests
             Assert.That(plain.Oriented, Is.False, "every other projectile must stay on the circular cast path.");
             Assert.That(plain.BroadWidth, Is.Zero);
             Assert.That(plain.Thickness, Is.Zero);
+        }
+
+        // ---- POLISH-04: foot-anchored presentation scale study for the four bosses ----
+
+        private static float ScaleStudyGround(SpriteRenderer portrait)
+            => portrait.transform.localPosition.y +
+               CityBossScaleStudy.FootLine(portrait.sprite) * portrait.transform.localScale.y;
+
+        [Test]
+        public void CityPolish_BossScaleStudyKeepsTheFootLineOnTheGround()
+        {
+            var sprite = HeavyFrames.Body(0, 1, 1, 0, false, false);
+            var portrait = new GameObject("Polish scale portrait").AddComponent<SpriteRenderer>();
+            try
+            {
+                Assert.That(CityBossScaleStudy.Factor, Is.EqualTo(1f), "production default must stay current.");
+                portrait.sprite = sprite;
+                float foot = CityBossScaleStudy.FootLine(sprite);
+                Assert.That(foot, Is.LessThan(0f), "the recorded foot line must sit below the sprite pivot.");
+                Vector3 basePosition = new Vector3(0, .53f, 0);
+                Vector3 baseScale = Vector3.one;
+                portrait.transform.localPosition = basePosition;
+                portrait.transform.localScale = baseScale;
+                CityBossScaleStudy.Apply(portrait);
+                Assert.That(portrait.transform.localPosition, Is.EqualTo(basePosition), "factor 1 must not move the portrait.");
+                Assert.That(portrait.transform.localScale, Is.EqualTo(baseScale), "factor 1 must not rescale the portrait.");
+                float ground = ScaleStudyGround(portrait);
+                for (int v = 0; v < CityBossScaleStudy.Factors.Length; v++)
+                {
+                    float factor = CityBossScaleStudy.Factors[v];
+                    // LateUpdate rewrites the transform every frame, so mirror that here.
+                    portrait.transform.localPosition = basePosition;
+                    portrait.transform.localScale = baseScale;
+                    CityBossScaleStudy.Factor = factor;
+                    CityBossScaleStudy.Apply(portrait);
+                    Assert.That(ScaleStudyGround(portrait), Is.EqualTo(ground).Within(.0001f),
+                        "the foot line must stay on the ground at factor " + factor);
+                    Assert.That(portrait.transform.localScale.y, Is.EqualTo(baseScale.y * factor).Within(.0001f),
+                        "the presentation height must follow the factor.");
+                    if (factor > 1f)
+                        Assert.That(portrait.transform.localPosition.y, Is.GreaterThan(basePosition.y),
+                            "a larger boss must be lifted, not sunk into the floor.");
+                    else
+                        Assert.That(portrait.transform.localPosition.y, Is.EqualTo(basePosition.y),
+                            "the current variant must keep the production position.");
+                }
+                CityBossScaleStudy.Reset();
+                portrait.transform.localPosition = basePosition;
+                portrait.transform.localScale = baseScale;
+                CityBossScaleStudy.Apply(portrait);
+                Assert.That(portrait.transform.localPosition, Is.EqualTo(basePosition));
+                Assert.That(portrait.transform.localScale, Is.EqualTo(baseScale));
+            }
+            finally
+            {
+                CityBossScaleStudy.Reset();
+                Object.Destroy(portrait.gameObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CityPolish_BossScaleStudyCoversFourBossesWithoutTouchingPhysics()
+        {
+            var run = boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            var entries = new List<string>();
+            string test = TestContext.CurrentContext.Test.Name;
+            float oldCapture = Time.captureDeltaTime;
+            try
+            {
+                Time.captureDeltaTime = .05f;
+                for (int district = 0; district < 4; district++)
+                {
+                    run.StartRun(RunRequest.PracticeCityBoss(district));
+                    yield return Until(() => run.Phase == RunPhase.InArena);
+                    var screen = Object.FindFirstObjectByType<StreetMapScreen>();
+                    yield return Until(() => screen.Rooms[0].State.AliveCount == 1);
+                    var boss = Object.FindFirstObjectByType<CityHeavyBoss>();
+                    screen.Player.GetComponent<DamageReceiver>().ApplyDamage(
+                        new DamagePacket(-1, 1, protectionSecondsOverride: 150));
+                    yield return null;
+                    yield return null;
+                    Assert.That(boss.Portrait, Is.Not.Null, "district " + district + " must present a portrait.");
+                    var circle = boss.GetComponent<CircleCollider2D>();
+                    var body = boss.GetComponent<Rigidbody2D>();
+                    float radius = circle.radius;
+                    Vector2 offset = circle.offset;
+                    Vector3 bodyScale = boss.transform.localScale;
+                    RigidbodyType2D bodyType = body.bodyType;
+                    float gravity = body.gravityScale;
+                    bool frozen = body.freezeRotation;
+
+                    CityBossScaleStudy.Reset();
+                    yield return null;
+                    float baseline = CityBossScaleStudy.RenderedHeight(boss.Portrait);
+                    Assert.That(baseline, Is.GreaterThan(0f));
+
+                    // Applying the study in place must write only the portrait transform.
+                    Vector2 before = body.position;
+                    Vector2 shapeBefore = circle.offset;
+                    float radiusBefore = circle.radius;
+                    CityBossScaleStudy.Factor = 1.3f;
+                    CityBossScaleStudy.Apply(boss.Portrait);
+                    Assert.That(body.position, Is.EqualTo(before), "the study must never move the boss body.");
+                    Assert.That(circle.offset, Is.EqualTo(shapeBefore), "the study must never move the collider.");
+                    Assert.That(circle.radius, Is.EqualTo(radiusBefore), "the study must never resize the collider.");
+                    CityBossScaleStudy.Reset();
+
+                    for (int v = 0; v < CityBossScaleStudy.Factors.Length; v++)
+                    {
+                        float factor = CityBossScaleStudy.Factors[v];
+                        CityBossScaleStudy.Factor = factor;
+                        yield return null;
+                        yield return null;
+                        Assert.That(circle.radius, Is.EqualTo(radius), "study must not touch the boss collider.");
+                        Assert.That(circle.offset, Is.EqualTo(offset), "study must not move the boss collider.");
+                        Assert.That(boss.transform.localScale, Is.EqualTo(bodyScale), "study must not rescale the boss body.");
+                        Assert.That(body.bodyType, Is.EqualTo(bodyType), "study must not change the boss body type.");
+                        Assert.That(body.gravityScale, Is.EqualTo(gravity), "study must not change boss gravity.");
+                        Assert.That(body.freezeRotation, Is.EqualTo(frozen), "study must not unlock boss rotation.");
+                        float ratio = CityBossScaleStudy.RenderedHeight(boss.Portrait) / baseline;
+                        Assert.That(ratio, Is.EqualTo(factor).Within(.02f),
+                            "district " + district + " presentation height must follow factor " + factor);
+                        entries.Add("{\"district\":" + district +
+                            ",\"variant\":\"" + CityBossScaleStudy.Labels[v] +
+                            "\",\"factor\":" + factor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) +
+                            ",\"measuredRatio\":" + ratio.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + "}");
+                        CaptureCity(boss.transform.position, "scale-" + district + "-" + CityBossScaleStudy.Labels[v], 5f, 640);
+                    }
+                    CityBossScaleStudy.Reset();
+                    yield return null;
+                    Assert.That(CityBossScaleStudy.Factor, Is.EqualTo(1f), "the study must return to production scale.");
+                    screen.Leave();
+                    yield return Until(() => run.Phase == RunPhase.Home);
+                }
+                Assert.That(entries, Has.Count.EqualTo(16), "four bosses times four scale variants.");
+                string dir = CityVisualDiagnostics.CaptureDirectory(CaptureScenario("scale-0-current"),
+                    CityVisualDiagnostics.ScaleVariant, test);
+                Directory.CreateDirectory(dir);
+                string json = "{\n  \"kind\": \"automated-diagnostic-scale-study\",\n  \"note\": \"presentation only; colliders and mechanics unchanged\",\n  \"entries\": [\n    " +
+                    string.Join(",\n    ", entries) + "\n  ]\n}\n";
+                File.WriteAllText(Path.Combine(dir, "boss-scale-study.json"), json);
+                Assert.That(Directory.GetFiles(dir, "scale-*.png").Length, Is.GreaterThanOrEqualTo(16),
+                    "every boss and variant must leave a study frame next to the report.");
+                CityVisualDiagnostics.BuildGalleryTree();
+                var report = CityVisualDiagnostics.ValidateGalleryTree();
+                Assert.That(report.Ok, Is.True, report.error);
+                Assert.That(report.images, Is.GreaterThanOrEqualTo(16));
+            }
+            finally
+            {
+                CityBossScaleStudy.Reset();
+                Time.captureDeltaTime = oldCapture;
+            }
         }
 
         private static void AssertFinite(Vector2 value, string label)

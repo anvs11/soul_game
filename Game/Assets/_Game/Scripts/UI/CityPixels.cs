@@ -59,6 +59,15 @@ namespace Game.UI
                 pixels[index]=Color.Lerp(src,c,power*f*f*f);
             }
         }
+        // Lowest opaque row in bottom-left coordinates. Recorded before Finish() makes the
+        // texture unreadable, so callers can derive foot/ground anchors from the art itself.
+        internal int LowestOpaqueRow(byte threshold=8)
+        {
+            for(int y=0;y<h;y++)
+                for(int x=0;x<w;x++)
+                    if(pixels[y*w+x].a>=threshold) return y;
+            return -1;
+        }
         internal Texture2D Finish(string name)
         {
             var t=new Texture2D(w,h,TextureFormat.RGBA32,false)

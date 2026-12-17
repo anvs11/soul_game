@@ -60,6 +60,8 @@ namespace Game.AI
                 }
             }
             portrait.sprite=HeavyFrames.Body(district,Stage,face,step,raised,roll);
+            // POLISH-04: diagnostic foot-anchored scale study; no-op while Factor is 1.
+            CityBossScaleStudy.Apply(portrait);
             if(frost!=null) frost.sortingOrder=5;
             if(cue!=null) cue.sortingOrder=6;
             if(district==0 && phase==Phase.Windup && cue!=null)
@@ -84,6 +86,8 @@ namespace Game.AI
             string label="CITY heavy "+id;
             sprite=Sprite.Create(p.Finish(label),new Rect(0,0,104,96),Vector2.one*.5f,32,0,SpriteMeshType.FullRect);
             sprite.name=label;
+            // Diagnostic scale study (POLISH-04): record the foot line while pixels are readable.
+            CityBossScaleStudy.RecordFootLine(sprite,p.LowestOpaqueRow());
             return Cache[id]=sprite;
         }
 
