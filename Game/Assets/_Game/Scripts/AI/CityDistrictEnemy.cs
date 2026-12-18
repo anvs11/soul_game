@@ -47,10 +47,21 @@ namespace Game.AI
         internal int Bounces => bounces;
         internal int Shots => shots;
 
+        // POLISH-05 diagnostic seam: read-only presentation state for tests and capture metadata.
+        internal CityEnemyPersonality Personality => personality;
+        internal float VisualClock => visualClock;
+        internal bool HeldItemVisible => prop != null && prop.enabled;
+        internal float HeldItemSize => prop != null ? prop.transform.localScale.x : 0f;
+        internal float HeldItemReach => prop != null
+            ? Vector2.Distance(Body.position, prop.transform.position) : 0f;
+
         private SpriteRenderer figure;
         private int artRole;
         private Vector2 lastPosition;
         private float pace;
+        // POLISH-05: presentation-only personality; never read by combat logic.
+        private CityEnemyPersonality personality;
+        private float visualClock;
 
         protected override void Awake()
         {
@@ -60,6 +71,7 @@ namespace Game.AI
                 EnemyTypes.CartPusher=>3,EnemyTypes.MarketButcher=>4,EnemyTypes.Cleaner=>5,
                 EnemyTypes.Clerk=>6,EnemyTypes.ManholeThrower=>7,_=>8
             };
+            personality = CityEnemyPersonality.For(type);
             Skin.forceRenderingOff=true;
             figure=new GameObject("CITY District").AddComponent<SpriteRenderer>();
             figure.transform.SetParent(transform,false);
@@ -90,9 +102,14 @@ namespace Game.AI
             int face=look.y>.68f?2:look.y<-.68f?0:1;
             figure.flipX=look.x<0;
             int reach=state==State.Warn?-1:state is State.Attack or State.Dash || swingTime>0?1:0;
+            visualClock+=Time.deltaTime;
+            bool acting=state is State.Attack or State.Dash;
+            float bob=personality.Bob(visualClock);
+            float lean=personality.LeanRoll(look.x,acting);
             figure.sprite=Game.UI.CityFigure.Draw((artRole-1)/2,face,step,reach,artRole);
-            figure.transform.localPosition=Vector3.up*(reach<0?.16f:.27f);
-            figure.transform.localRotation=Quaternion.Euler(0,0,-look.x*reach*12);
+            figure.transform.localPosition=Vector3.up*(reach<0?.16f:.27f)+Vector3.up*bob;
+            figure.transform.localRotation=Quaternion.Euler(0,0,lean-look.x*reach*12);
+            figure.transform.localScale=Vector3.one*personality.FigureScale;
             figure.color=Skin.color;
         }
 
@@ -111,12 +128,12 @@ namespace Game.AI
             if (swingTime > 0)
             {
                 swingTime -= dt;
-                angle += (type == EnemyTypes.Cleaner ? 180 : 360) * (1 - swingTime / .16f) - 90;
+                angle += personality.ItemSwingDegrees * (1 - swingTime / .16f) - 90;
             }
             else if (melee && state == State.Sweep) angle -= 90;
-            float size = melee ? 1.12f : type == EnemyTypes.CartPusher ? .86f : .52f;
-            float reach = state == State.Warn ? .35f : swingTime > 0 ? 1f : .55f;
-            if (type == EnemyTypes.Clerk && state == State.Attack && timer > .12f) reach = .36f;
+            float size = (melee ? 1.12f : type == EnemyTypes.CartPusher ? .86f : .52f) * personality.ItemSize;
+            float reach = (state == State.Warn ? .35f : swingTime > 0 ? 1f : .55f) * personality.ItemReach;
+            if (type == EnemyTypes.Clerk && state == State.Attack && timer > .12f) reach = .36f * personality.ItemReach;
             prop.transform.rotation = Quaternion.Euler(0, 0, angle);
             ShowMarker(prop, Body.position + (Vector2)(prop.transform.right * reach), Vector2.one * size, Color.white);
         }
@@ -389,6 +406,7 @@ namespace Game.AI
         protected override void ClearEffects()
         {
             state = State.Approach;
+            visualClock = 0f;
             if (cue != null) cue.enabled = false;
             if (trail != null) trail.enabled = false;
             if (prop != null) prop.enabled = false;

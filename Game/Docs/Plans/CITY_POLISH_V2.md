@@ -17,7 +17,8 @@ After this work the `release/city-deploy-1` branch has a reproducible technical 
   - Evidence: `Game/TestResults/polish03-play` — all 7 `CityPolish_OrientedStaple*` tests passed (edge hit the circular radius misses, out-of-width miss, wall stop without tunneling, diagonal width, pool limit/reuse/validation, exactly one 5-damage hit, contract constants); regression `Game/TestResults/polish03-regress` `Projectile|District` 26/26 passed.
 - [x] POLISH-04: four-boss presentation scale study (current/+10/+20/+30%) around ground contact without collider or mechanic changes, captures and guard tests.
   - Evidence: `Game/TestResults/polish04-play` — `CityPolish_BossScaleStudyKeepsTheFootLineOnTheGround` and `CityPolish_BossScaleStudyCoversFourBossesWithoutTouchingPhysics` passed; 16 study frames plus `boss-scale-study.json` with measured ratios 1.000/1.100/1.200/1.300 for all four bosses in `.../scale/1x/...`; regression `Game/TestResults/polish04-regress` `CityArt_Police|Frost|Giant|Recluse|CityBossPractice` 5/5 passed.
-- [ ] POLISH-05: visual-only district enemy personalities for six types with unchanged combat states and timings, tests and frames.
+- [x] POLISH-05: visual-only district enemy personalities for six types with unchanged combat states and timings, tests and frames.
+  - Evidence: `Game/TestResults/polish05-play` — `CityPolish_EnemyPersonalitiesCoverSixDistrictsAndStayDistinct` and `CityPolish_EnemyPersonalitiesPoseOnlyWithoutTouchingCombatContract` passed; 18 frames (warn/action/late per enemy) with `personality.json` profiles and Astra briefs under `.../galleries/.../<enemy_type>/1x/...`; regression `Game/TestResults/polish05-regress` `District` 17/17 passed. Collider radius/offset/body scale, actor transform scale, turn timing and held item envelopes checked unchanged.
 - [ ] POLISH-06: non-physical rooftop/helipad dressing (markings, parapets, skyline, utilities, signage) outside the combat zone, captures and tests.
 - [ ] POLISH-07: technical sorting/sync fixes for existing combat effects plus reproducible balance metrics for seeds 0, 17 and 42 with specialization records.
 - [ ] Report `Game/Docs/CITY_POLISH_V2_TECH_REPORT.md`, review archive `Game/TestResults/CITY_POLISH_V2_REVIEW.zip`, extracted-link verification, full EditMode/PlayMode runs, local Web build, final commit and push to `origin/release/city-deploy-1`.
@@ -45,6 +46,9 @@ After this work the `release/city-deploy-1` branch has a reproducible technical 
 - Decision: implement boss scale study as a diagnostic presentation scale factor with production default 1.0, anchored at the sprite's foot line, leaving colliders and mechanics untouched.
   Rationale: variants are study candidates only and must not become production changes before owner acceptance.
   Date/Author: 2026-12-15 / OpenCode
+- Decision: keep district enemy personalities purely in a presentation wrapper (`CityEnemyPersonality` + `CityDistrictEnemy.LateUpdate`/`AnimateItem`): uniform figure scale, facing-mirrored resting/action lean, idle bob, held-item swing/reach/size. Unknown types get a neutral no-op profile; combat state machine, collider, movement, damage and timings are never read from it.
+  Rationale: six enemies need distinct readable silhouettes and motion for the art pass without altering the already-approved combat rules or hitboxes.
+  Date/Author: 2026-12-18 / OpenCode
 - Decision: run automated balance metric scenarios with production stats and record the scenario kind separately from manual sessions.
   Rationale: diagnostic boss practice damage (100 per hit) must never distort balance metrics.
   Date/Author: 2026-12-15 / OpenCode

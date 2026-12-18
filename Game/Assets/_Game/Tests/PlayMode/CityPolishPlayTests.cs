@@ -6,6 +6,7 @@ using Game.AI;
 using Game.Combat;
 using Game.Core;
 using Game.Diagnostics;
+using Game.Encounters;
 using Game.StreetMap;
 using Game.UI;
 using NUnit.Framework;
@@ -712,6 +713,179 @@ namespace Game.Tests
             finally
             {
                 CityBossScaleStudy.Reset();
+                Time.captureDeltaTime = oldCapture;
+            }
+        }
+
+        // ---- POLISH-05: visual-only personality for the six district enemies ----
+
+        [Test]
+        public void CityPolish_EnemyPersonalitiesCoverSixDistrictsAndStayDistinct()
+        {
+            var all = CityEnemyPersonality.All;
+            Assert.That(all.Count, Is.EqualTo(6));
+            var types = new HashSet<string>();
+            var looks = new HashSet<string>();
+            foreach (var p in all)
+            {
+                Assert.That(EnemyTypes.IsDistrictEnemy(p.Type), Is.True, p.Type + " must be a district enemy.");
+                Assert.That(types.Add(p.Type), Is.True, "duplicate profile for " + p.Type);
+                Assert.That(p.Brief, Is.Not.Null, "every profile needs an Astra art brief.");
+                Assert.That(p.Brief, Is.Not.Empty, "every profile needs an Astra art brief.");
+                Assert.That(p.FigureScale, Is.InRange(.85f, 1.15f), p.Type + " scale must remain subtle.");
+                Assert.That(p.LeanDegrees, Is.InRange(0f, 15f));
+                Assert.That(p.ActionLeanDegrees, Is.InRange(0f, 15f));
+                Assert.That(p.BobAmplitude, Is.GreaterThan(0f).And.LessThanOrEqualTo(.03f));
+                Assert.That(p.BobRate, Is.GreaterThan(0f));
+                Assert.That(p.ItemReach, Is.InRange(.8f, 1.25f));
+                Assert.That(p.ItemSize, Is.InRange(.8f, 1.25f));
+                Assert.That(p.ItemSwingDegrees, Is.GreaterThanOrEqualTo(180f));
+                Assert.That(CityEnemyPersonality.For(p.Type).Type, Is.EqualTo(p.Type));
+                Assert.That(CityEnemyPersonality.For(p.Type).Brief, Is.EqualTo(p.Brief));
+                looks.Add(p.FigureScale.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + "/" +
+                    p.LeanDegrees.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + "/" +
+                    p.ItemReach.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + "/" +
+                    p.ItemSize.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + "/" +
+                    p.ItemSwingDegrees.ToString("F0", System.Globalization.CultureInfo.InvariantCulture));
+                // Pure presentation helpers stay deterministic and mirror the facing direction.
+                Assert.That(p.Bob(0f), Is.EqualTo(0f).Within(1e-6f));
+                Assert.That(p.Bob(Mathf.PI / (2f * p.BobRate)), Is.EqualTo(p.BobAmplitude).Within(1e-5f));
+                Assert.That(p.Lean(false), Is.EqualTo(p.LeanDegrees));
+                Assert.That(p.Lean(true), Is.EqualTo(p.LeanDegrees + p.ActionLeanDegrees));
+                Assert.That(p.LeanRoll(-1f, false), Is.EqualTo(p.LeanDegrees));
+                Assert.That(p.LeanRoll(1f, false), Is.EqualTo(-p.LeanDegrees));
+                Assert.That(p.LeanRoll(-1f, true), Is.EqualTo(p.LeanDegrees + p.ActionLeanDegrees));
+            }
+            Assert.That(looks, Has.Count.EqualTo(6), "all six personalities must read differently.");
+            foreach (var type in new[]
+            {
+                EnemyTypes.CartPusher, EnemyTypes.MarketButcher, EnemyTypes.Cleaner,
+                EnemyTypes.Clerk, EnemyTypes.ManholeThrower, EnemyTypes.RatThrower
+            })
+                Assert.That(types.Contains(type), Is.True, "missing profile for " + type);
+
+            var neutral = CityEnemyPersonality.For("not_a_district_enemy");
+            Assert.That(neutral.FigureScale, Is.EqualTo(1f));
+            Assert.That(neutral.LeanDegrees, Is.Zero);
+            Assert.That(neutral.ActionLeanDegrees, Is.Zero);
+            Assert.That(neutral.BobAmplitude, Is.Zero);
+            Assert.That(neutral.Bob(2.3f), Is.Zero, "unknown types must not bob.");
+            Assert.That(neutral.LeanRoll(-1f, true), Is.Zero, "unknown types must not lean.");
+            Assert.That(neutral.ItemReach, Is.EqualTo(1f));
+            Assert.That(neutral.ItemSize, Is.EqualTo(1f));
+            Assert.That(CityEnemyPersonality.For(null).FigureScale, Is.EqualTo(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator CityPolish_EnemyPersonalitiesPoseOnlyWithoutTouchingCombatContract()
+        {
+            yield return StartMap();
+            var screen = Object.FindFirstObjectByType<StreetMapScreen>();
+            var player = screen.Player;
+            MovePlayer(player, Vector2.zero);
+            player.GetComponent<DamageReceiver>().ApplyDamage(
+                new DamagePacket(-1, 1, protectionSecondsOverride: 150));
+            string test = TestContext.CurrentContext.Test.Name;
+            float oldCapture = Time.captureDeltaTime;
+            var bullets = new System.Text.StringBuilder();
+            try
+            {
+                Time.captureDeltaTime = .04f;
+                foreach (var profile in CityEnemyPersonality.All)
+                {
+                    var actor = District(profile.Type, Vector2.right * 4);
+                    yield return null;
+                    Assert.That(actor.Personality.Type, Is.EqualTo(profile.Type));
+                    var circle = actor.GetComponent<CircleCollider2D>();
+                    var body = actor.GetComponent<Rigidbody2D>();
+                    float radius = circle.radius;
+                    Vector2 offset = circle.offset;
+                    Assert.That(radius, Is.EqualTo(.46f), profile.Type + " collider radius must stay untouched.");
+                    Assert.That(offset, Is.EqualTo(Vector2.zero), profile.Type + " collider offset must stay untouched.");
+                    Assert.That(body.bodyType, Is.EqualTo(RigidbodyType2D.Dynamic));
+                    Assert.That(body.gravityScale, Is.Zero);
+                    Assert.That(body.freezeRotation, Is.True);
+                    Assert.That(actor.GetComponentsInChildren<Collider2D>(true).Length, Is.EqualTo(1),
+                        profile.Type + " must keep exactly one collider.");
+                    Assert.That(actor.TurnSeconds, Is.EqualTo(.35f), profile.Type + " turn timing must stay untouched.");
+                    Assert.That(actor.transform.localScale, Is.EqualTo(Vector3.one),
+                        "personality must scale only the figure, not the actor body.");
+                    var figure = actor.transform.Find("CITY District");
+                    Assert.That(figure, Is.Not.Null);
+                    float baseSize = profile.Type is EnemyTypes.MarketButcher or EnemyTypes.Cleaner ? 1.12f :
+                        profile.Type == EnemyTypes.CartPusher ? .86f : .52f;
+                    float maxRoll = profile.LeanDegrees + profile.ActionLeanDegrees + 12.05f;
+                    float sampledBob = 0f;
+                    int visibleFrames = 0;
+                    for (int frame = 0; frame < 36; frame++)
+                    {
+                        yield return null;
+                        Assert.That(figure.localScale.x, Is.EqualTo(profile.FigureScale).Within(.0001f),
+                            profile.Type + " figure width must follow its profile.");
+                        Assert.That(figure.localScale.y, Is.EqualTo(profile.FigureScale).Within(.0001f),
+                            profile.Type + " figure height must follow its profile.");
+                        float roll = Mathf.DeltaAngle(0f, figure.localEulerAngles.z);
+                        Assert.That(Mathf.Abs(roll), Is.LessThanOrEqualTo(maxRoll),
+                            profile.Type + " lean must stay inside its profile envelope.");
+                        float y = figure.localPosition.y;
+                        Assert.That(y, Is.InRange(.16f - profile.BobAmplitude - .001f, .27f + profile.BobAmplitude + .001f),
+                            profile.Type + " bob must stay subtle around its posture.");
+                        sampledBob = Mathf.Max(sampledBob, Mathf.Abs(y - (y > .215f ? .27f : .16f)));
+                        Assert.That(circle.radius, Is.EqualTo(radius), profile.Type + " collider radius changed.");
+                        Assert.That(circle.offset, Is.EqualTo(offset), profile.Type + " collider offset changed.");
+                        Assert.That(actor.transform.localScale, Is.EqualTo(Vector3.one),
+                            profile.Type + " actor body scale changed.");
+                        Assert.That(actor.TurnSeconds, Is.EqualTo(.35f));
+                        if (actor.HeldItemVisible)
+                        {
+                            visibleFrames++;
+                            Assert.That(actor.HeldItemSize, Is.EqualTo(baseSize * profile.ItemSize).Within(.0001f),
+                                profile.Type + " held item size must follow its profile.");
+                            Assert.That(actor.HeldItemReach,
+                                Is.InRange(.35f * profile.ItemReach - .05f, 1f * profile.ItemReach + .05f),
+                                profile.Type + " held item reach must stay inside its profile envelope.");
+                        }
+                        if (frame == 3) CaptureCity(actor.transform.position, profile.Type + "-warn", 2.4f, 640);
+                        if (frame == 14) CaptureCity(actor.transform.position, profile.Type + "-action", 2.4f, 640);
+                        if (frame == 28) CaptureCity(actor.transform.position, profile.Type + "-late", 2.4f, 640);
+                    }
+                    Assert.That(visibleFrames, Is.GreaterThan(0), profile.Type + " must show its held item.");
+                    Assert.That(sampledBob, Is.GreaterThan(.0002f),
+                        profile.Type + " idle bob must move the figure across frames.");
+                    Assert.That(body.position.x, Is.GreaterThan(0f),
+                        profile.Type + " must still move in the world through its own combat logic.");
+                    string dir = CityVisualDiagnostics.CaptureDirectory(profile.Type,
+                        CityVisualDiagnostics.ScaleVariant, test);
+                    Assert.That(Directory.Exists(dir), Is.True, profile.Type + " capture directory missing: " + dir);
+                    Assert.That(Directory.GetFiles(dir, profile.Type + "-*.png").Length, Is.EqualTo(3),
+                        profile.Type + " must leave three isolated frames.");
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    File.WriteAllText(Path.Combine(dir, "personality.json"),
+                        "{\n  \"kind\": \"automated-diagnostic-personality\",\n" +
+                        "  \"enemy\": \"" + profile.Type + "\",\n" +
+                        "  \"note\": \"visual only; collider, speed, damage, range and attack timing unchanged\",\n" +
+                        "  \"figureScale\": " + profile.FigureScale.ToString("0.00", inv) + ",\n" +
+                        "  \"leanDegrees\": " + profile.LeanDegrees.ToString("0.0", inv) + ",\n" +
+                        "  \"actionLeanDegrees\": " + profile.ActionLeanDegrees.ToString("0.0", inv) + ",\n" +
+                        "  \"bobAmplitude\": " + profile.BobAmplitude.ToString("0.000", inv) + ",\n" +
+                        "  \"bobRate\": " + profile.BobRate.ToString("0.0", inv) + ",\n" +
+                        "  \"itemReach\": " + profile.ItemReach.ToString("0.00", inv) + ",\n" +
+                        "  \"itemSize\": " + profile.ItemSize.ToString("0.00", inv) + ",\n" +
+                        "  \"itemSwingDegrees\": " + profile.ItemSwingDegrees.ToString("0", inv) + ",\n" +
+                        "  \"astraBrief\": \"" + profile.Brief.Replace("\"", "'") + "\"\n}\n");
+                    bullets.Append(profile.Type).Append(' ');
+                    Kill(actor);
+                    yield return null;
+                    yield return null;
+                }
+                CityVisualDiagnostics.BuildGalleryTree();
+                var report = CityVisualDiagnostics.ValidateGalleryTree();
+                Assert.That(report.Ok, Is.True, report.error);
+                Assert.That(report.images, Is.GreaterThanOrEqualTo(18),
+                    "six district enemies with three frames each. " + bullets);
+            }
+            finally
+            {
                 Time.captureDeltaTime = oldCapture;
             }
         }
