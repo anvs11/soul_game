@@ -212,7 +212,13 @@ namespace Game.StreetMap
                 Wall(arena.Center + Vector2.right * side * (half.x + .26f), new Vector2(.52f, bounds.height + 1));
                 Wall(arena.Center + Vector2.up * side * (half.y + .26f), new Vector2(bounds.width + 1, .52f));
             }
-            if (district == 2) CityDistrictDressing.DressHelipad(arena.Center, PaintArena);
+            if (district == 2)
+            {
+                Vector2? sign = CityDistrictDressing.DressHelipad(arena.Center, PaintArena);
+                if (sign.HasValue)
+                    Stage5PreviewController.WorldLabel(transform, arena.Center + sign.Value,
+                        CityDistrictDressing.HelipadSign);
+            }
             if (district == 3)
             {
                 var light = new GameObject("Свет факела").AddComponent<SewerLighting>();

@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Game.Actors;
 using Game.AI;
 using Game.Combat;
@@ -888,6 +889,242 @@ namespace Game.Tests
             {
                 Time.captureDeltaTime = oldCapture;
             }
+        }
+
+        // ---- POLISH-06: non-physical rooftop and helipad dressing ----
+
+        private static readonly HashSet<string> PolishRoofExteriorNames = new()
+        {
+            "Парапет крыши", "Кромка парапета", "Сигнальный огонь", "Соседнее здание",
+            "Крыша соседнего здания", "Тень соседнего здания", "Фасад соседнего здания",
+            "Окно фасада", "Технический ящик", "Кабель крыши", "Опора кабеля",
+            "Изолятор опоры", "Вентиляционная шахта", "Решётка вентиляции",
+            "Ламель вентиляции", "Труба крыши", "Колено трубы", "Вывеска площадки",
+            "Рама вывески площадки", "Провода"
+        };
+
+        private static readonly HashSet<string> PolishRoofArrivalNames = new()
+        {
+            "Рама лифта на крыше", "Двери лифта на крыше", "Створки лифта на крыше",
+            "Индикатор выхода с лифта", "Вывеска крыши", "Рама вывески крыши"
+        };
+
+        private static Rect RendererRect(SpriteRenderer renderer)
+            => new(renderer.bounds.min, renderer.bounds.size);
+
+        [UnityTest]
+        public IEnumerator CityPolish_RoofDressingStaysOutsideArenaAndAddsNoColliders()
+        {
+            var run = boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            yield return StartVisualPreview("Офис и лифт · 3-4 → 3-5", 0);
+            var map = Object.FindFirstObjectByType<StreetMapScreen>();
+            Assert.That(run.CitySegmentId, Is.EqualTo("3-4"));
+            var body = map.Player.GetComponent<Rigidbody2D>();
+            for (int room = 0; room < 4; room++)
+                yield return ClearPreviewRoom(map, body, room);
+            yield return Until(() => map.Portal.IsOpen, run.Error);
+            Assert.That(GameObject.Find("Двери лифта"), Is.Not.Null,
+                "the office segment must still present its lift before the roof transition.");
+            Park(body, map.Portal.transform.position);
+            map.TryExit();
+            yield return Until(() => run.Phase == RunPhase.InArena && run.CitySegmentId == "3-5", run.Error);
+
+            map = Object.FindFirstObjectByType<StreetMapScreen>();
+            Assert.That(run.CitySegmentId, Is.EqualTo("3-5"), "the lift must arrive on the roof segment.");
+            Assert.That(map.MapRooms.Count, Is.EqualTo(5));
+            Vector2 entry = map.MapRooms[0].Center;
+            Vector2 arena = map.MapRooms[4].Center;
+            var arenaBounds = map.MapRooms[4].Bounds;
+            var arenaWorld = new Rect(arena - new Vector2(arenaBounds.width, arenaBounds.height) * .5f,
+                new Vector2(arenaBounds.width, arenaBounds.height));
+            var entryBounds = map.MapRooms[0].Bounds;
+            var entryWorld = new Rect(entry - new Vector2(entryBounds.width, entryBounds.height) * .5f,
+                new Vector2(entryBounds.width, entryBounds.height));
+
+            // Existing approved pad markings and wreck stay in place; the old overhead wire is outside.
+            Assert.That(Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None)
+                .Count(r => r.gameObject.name == "Разметка вертолётной площадки"), Is.EqualTo(32));
+            Assert.That(Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None)
+                .Count(r => r.gameObject.name == "Посадочная отметка"), Is.EqualTo(3));
+            Assert.That(GameObject.Find("Корпус вертолёта"), Is.Not.Null);
+
+            // Exterior parapets, skyline, utilities and signage all stay outside the arena and
+            // below actors/projectiles with no colliders or World layer membership.
+            var roofRenderers = Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None)
+                .Where(r => PolishRoofExteriorNames.Contains(r.gameObject.name)).ToArray();
+            Assert.That(roofRenderers.Length, Is.GreaterThan(35), "roof exterior dressing must be present.");
+            foreach (var name in new[]
+            {
+                "Парапет крыши", "Соседнее здание", "Окно фасада", "Кабель крыши",
+                "Вентиляционная шахта", "Труба крыши", "Технический ящик", "Сигнальный огонь",
+                "Вывеска площадки", "Провода"
+            })
+                Assert.That(roofRenderers.Any(r => r.gameObject.name == name), Is.True,
+                    "missing roof dressing: " + name);
+            foreach (var renderer in roofRenderers)
+            {
+                Assert.That(renderer.GetComponent<Collider2D>(), Is.Null,
+                    renderer.gameObject.name + " must not add a collider.");
+                Assert.That(renderer.gameObject.layer, Is.Not.EqualTo(LayerMask.NameToLayer("World")),
+                    renderer.gameObject.name + " must not enter the World layer.");
+                Assert.That(renderer.sortingOrder, Is.LessThanOrEqualTo(2),
+                    renderer.gameObject.name + " must stay below actors and projectiles.");
+                Assert.That(RendererRect(renderer).Overlaps(arenaWorld), Is.False,
+                    renderer.gameObject.name + " must stay outside the combat arena.");
+            }
+            // Roof dressing must not cover the bridge corridors or neighbouring rooms either.
+            foreach (var corridor in map.MapCorridors)
+                Assert.That(roofRenderers.Any(r => RendererRect(r).Overlaps(new Rect(corridor.position, corridor.size))),
+                    Is.False, "roof dressing must keep bridge corridors readable.");
+            for (int i = 0; i < 4; i++)
+            {
+                var other = map.MapRooms[i].Bounds;
+                var world = new Rect(new Vector2(other.x, other.y), new Vector2(other.width, other.height));
+                Assert.That(roofRenderers.Any(r => RendererRect(r).Overlaps(world)), Is.False,
+                    "roof exterior dressing must stay out of room " + map.MapRooms[i].Id);
+            }
+
+            // Lift exit and roof signage sit inside the entry room with no colliders.
+            var arrivalRenderers = Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None)
+                .Where(r => PolishRoofArrivalNames.Contains(r.gameObject.name)).ToArray();
+            Assert.That(arrivalRenderers.Length, Is.GreaterThanOrEqualTo(6));
+            foreach (var renderer in arrivalRenderers)
+            {
+                var bounds = RendererRect(renderer);
+                Assert.That(entryWorld.Contains(bounds.min) && entryWorld.Contains(bounds.max), Is.True,
+                    renderer.gameObject.name + " must stay inside the roof entry room.");
+                Assert.That(renderer.GetComponent<Collider2D>(), Is.Null,
+                    renderer.gameObject.name + " must not add a collider.");
+                Assert.That(renderer.sortingOrder, Is.LessThanOrEqualTo(2));
+            }
+            foreach (string label in new[]
+            {
+                CityDistrictDressing.LiftExitSign, CityDistrictDressing.RoofSign, CityDistrictDressing.HelipadSign
+            })
+            {
+                var sign = GameObject.Find(label + " · подпись");
+                Assert.That(sign, Is.Not.Null, "missing roof label: " + label);
+                Assert.That(sign.GetComponent<TextMesh>().text, Is.EqualTo(label));
+                Assert.That(sign.GetComponentInChildren<Collider2D>(), Is.Null);
+            }
+
+            // The arena core has no colliders from the dressing.
+            var interior = Rect.MinMaxRect(arenaWorld.xMin + 6f, arenaWorld.yMin + 4f,
+                arenaWorld.xMax - 6f, arenaWorld.yMax - 4f);
+            foreach (var collider in Object.FindObjectsByType<Collider2D>(FindObjectsSortMode.None))
+                Assert.That(interior.Contains(collider.bounds.center), Is.False,
+                    collider.name + " must not be placed inside the arena core.");
+
+            CaptureCity(arena, "roof-overview", 19f, 1280);
+            CaptureCity(entry, "roof-exit", 8f, 1280);
+            string dir = CityVisualDiagnostics.CaptureDirectory("roof", CityVisualDiagnostics.ScaleVariant,
+                TestContext.CurrentContext.Test.Name);
+            Assert.That(File.Exists(Path.Combine(dir, "roof-overview.png")), Is.True);
+            Assert.That(File.Exists(Path.Combine(dir, "roof-exit.png")), Is.True);
+            string error;
+            Assert.IsTrue(CityVisualDiagnostics.ValidateGalleryLinks(dir, out error), error);
+            CityVisualDiagnostics.BuildGalleryTree();
+            var report = CityVisualDiagnostics.ValidateGalleryTree();
+            Assert.That(report.Ok, Is.True, report.error);
+        }
+
+        [UnityTest]
+        public IEnumerator CityPolish_GiantArenaDressingKeepsFightPhysicsAndCapturesCombat()
+        {
+            CityVisualDiagnostics.CurrentSeed = 0;
+            var run = boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            run.StartRun(RunRequest.PracticeCityBoss(2));
+            yield return Until(() => run.Phase == RunPhase.InArena, run.Error);
+            var screen = Object.FindFirstObjectByType<StreetMapScreen>();
+            yield return Until(() => screen.Rooms[0].State.AliveCount == 1, run.Error);
+            var boss = Object.FindFirstObjectByType<CityHeavyBoss>();
+            Assert.That(boss, Is.Not.Null);
+            var hero = screen.Player.GetComponent<Rigidbody2D>();
+            var receiver = screen.Player.GetComponent<DamageReceiver>();
+            var hp = boss.GetComponent<DamageReceiver>();
+            var bounds = StreetMapLayout.Rooms[4].Bounds;
+            Vector2 center = StreetMapLayout.Rooms[4].Center;
+            var arenaWorld = new Rect(center - new Vector2(bounds.width, bounds.height) * .5f,
+                new Vector2(bounds.width, bounds.height));
+
+            var roofRenderers = Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None)
+                .Where(r => PolishRoofExteriorNames.Contains(r.gameObject.name)).ToArray();
+            Assert.That(roofRenderers.Length, Is.GreaterThan(35));
+            foreach (var renderer in roofRenderers)
+            {
+                Assert.That(renderer.GetComponent<Collider2D>(), Is.Null,
+                    renderer.gameObject.name + " must not add a collider.");
+                Assert.That(renderer.gameObject.layer, Is.Not.EqualTo(LayerMask.NameToLayer("World")));
+                Assert.That(renderer.sortingOrder, Is.LessThanOrEqualTo(2));
+                Assert.That(RendererRect(renderer).Overlaps(arenaWorld), Is.False,
+                    renderer.gameObject.name + " must stay outside the Giant arena.");
+            }
+            var sign = GameObject.Find(CityDistrictDressing.HelipadSign + " · подпись");
+            Assert.That(sign, Is.Not.Null);
+            Assert.That(sign.GetComponent<TextMesh>().text, Is.EqualTo(CityDistrictDressing.HelipadSign));
+
+            // The four practice walls keep their exact collider geometry and World layer.
+            var walls = Object.FindObjectsByType<BoxCollider2D>(FindObjectsSortMode.None)
+                .Where(c => c.gameObject.name == "Граница арены").ToArray();
+            Assert.That(walls.Length, Is.EqualTo(4), "practice arena must keep exactly four wall colliders.");
+            foreach (var wall in walls)
+            {
+                Assert.That(wall.gameObject.layer, Is.EqualTo(LayerMask.NameToLayer("World")));
+                Vector3 wallCenter = wall.bounds.center;
+                float dx = Mathf.Abs(wallCenter.x - center.x), dy = Mathf.Abs(wallCenter.y - center.y);
+                bool vertical = Mathf.Abs(dx - (bounds.width * .5f + .26f)) < .02f && dy < .02f;
+                bool horizontal = Mathf.Abs(dy - (bounds.height * .5f + .26f)) < .02f && dx < .02f;
+                Assert.That(vertical || horizontal, Is.True, "practice wall must frame the arena border.");
+            }
+            var circle = boss.GetComponent<CircleCollider2D>();
+            Assert.That(circle.radius, Is.EqualTo(.83f), "dressing must not change the Giant hitbox.");
+            Assert.That(boss.GetComponent<Rigidbody2D>().gravityScale, Is.Zero);
+            Assert.That(boss.GetComponent<Rigidbody2D>().freezeRotation, Is.True);
+
+            receiver.ApplyDamage(new DamagePacket(-1, 1, protectionSecondsOverride: 150));
+            float oldCapture = Time.captureDeltaTime;
+            try
+            {
+                Time.captureDeltaTime = .05f;
+                Park(hero, center + Vector2.left * 4);
+                yield return null;
+                yield return null;
+                Assert.That(boss.Portrait.sprite, Is.Not.Null);
+                Assert.That(circle.radius, Is.EqualTo(.83f));
+                Apply(hp, 200);
+                yield return Until(() => boss.Stage == 2, run.Error);
+                for (int i = 0; i < 8; i++) yield return null;
+                CaptureCity(boss.transform.position, "roof-combat-0", 6.5f, 1280);
+                for (int i = 0; i < 24; i++) yield return null;
+                CaptureCity(center, "roof-combat-1", 9f, 1280);
+                Assert.That(boss.Stage, Is.EqualTo(2), "Giant phase progression must keep working.");
+                Assert.That(screen.Rooms[0].State.AliveCount, Is.EqualTo(1));
+                Assert.That(circle.radius, Is.EqualTo(.83f));
+                foreach (int sx in new[] { -1, 1 })
+                {
+                    Vector2 inside = center + new Vector2(sx * (bounds.width * .5f - 1.4f), 0);
+                    Assert.That(Physics2D.OverlapCircle(inside, .35f, LayerMask.GetMask("World")), Is.Null,
+                        "dressing must not add physical obstacles inside the arena.");
+                }
+                Apply(hp, 999);
+                yield return null;
+                Assert.That(boss == null || !boss.gameObject.activeInHierarchy || !boss.Portrait.enabled, Is.True,
+                    "Giant must remain defeatable with the dressing present.");
+            }
+            finally
+            {
+                Time.captureDeltaTime = oldCapture;
+            }
+            string dir = CityVisualDiagnostics.CaptureDirectory("roof", CityVisualDiagnostics.ScaleVariant,
+                TestContext.CurrentContext.Test.Name);
+            Assert.That(File.Exists(Path.Combine(dir, "roof-combat-0.png")), Is.True);
+            Assert.That(File.Exists(Path.Combine(dir, "roof-combat-1.png")), Is.True);
+            string error;
+            Assert.IsTrue(CityVisualDiagnostics.ValidateGalleryLinks(dir, out error), error);
+            screen.Leave();
+            yield return Until(() => run.Phase == RunPhase.Home, run.Error);
         }
 
         private static void AssertFinite(Vector2 value, string label)

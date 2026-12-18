@@ -66,7 +66,27 @@ namespace Game.StreetMap
                 }
             }
             if (segmentIndex == 5) view.AddMarketCheckout();
-            if (roof) DressHelipad(view.MapRooms[4].Center, view.Tile);
+            if (roof)
+            {
+                Vector2 arena = view.MapRooms[4].Center;
+                bool roofClear(Vector2 position, Vector2 size)
+                {
+                    var bounds = new Rect(position - size * .5f, size);
+                    foreach (var corridor in view.MapCorridors)
+                        if (bounds.Overlaps(new Rect(corridor.position, corridor.size))) return false;
+                    for (int i = 0; i < view.MapRooms.Count; i++)
+                    {
+                        if (i == 4) continue;
+                        var room = view.MapRooms[i].Bounds;
+                        if (bounds.Overlaps(new Rect(room.position, room.size))) return false;
+                    }
+                    return true;
+                }
+                Vector2? sign = DressHelipad(arena, view.Tile, roofClear);
+                DressRoofArrival(view, view.MapRooms[0].Center);
+                if (sign.HasValue)
+                    Stage5PreviewController.WorldLabel(view.transform, arena + sign.Value, HelipadSign);
+            }
         }
 
         private static void AddStreetCover(Stage5PreviewController view, EncounterMap map, int segment)
@@ -96,8 +116,15 @@ namespace Game.StreetMap
             }
         }
 
-        internal static void DressHelipad(Vector2 center,
-            System.Func<string, Vector2, Vector2, Color, int, GameObject> tile)
+        internal const string HelipadSign = "ВЕРТОЛЁТНАЯ ПЛОЩАДКА";
+        internal const string RoofSign = "КРЫША · ВЕРТОЛЁТНАЯ ПЛОЩАДКА";
+        internal const string LiftExitSign = "ВЫХОД С ЛИФТА";
+        internal static readonly Vector2 RoofArenaHalf = new Vector2(14f, 12f);
+        internal static Vector2 HelipadSignPosition(Vector2 center) => center + Vector2.up * (RoofArenaHalf.y + 1.35f);
+
+        internal static Vector2? DressHelipad(Vector2 center,
+            System.Func<string, Vector2, Vector2, Color, int, GameObject> tile,
+            System.Func<Vector2, Vector2, bool> keep = null)
         {
             var paint = new Color(.78f, .74f, .56f);
             for (int i = 0; i < 32; i++)
@@ -120,7 +147,190 @@ namespace Game.StreetMap
                 new Vector2(.70f,1.09f), new Color(.15f,.23f,.27f), -2);
             tile("Хвост вертолёта", wreck + Vector2.right * 3.08f,
                 new Vector2(1.4f,.42f), new Color(.24f,.29f,.30f), -3);
-            tile("Провода", center + Vector2.up * 8, new Vector2(8,.08f), new Color(.20f,.22f,.24f), -2);
+            // POLISH-06: the old overhead wire sat inside the combat floor; keep it as the
+            // rooftop service run just outside the north parapet instead.
+            tile("Провода", center + Vector2.up * (RoofArenaHalf.y + 2.45f), new Vector2(8,.08f), new Color(.20f,.22f,.24f), -4);
+            return DressRoofExterior(center, tile, keep);
+        }
+
+        // POLISH-06: visual-only rooftop dressing for the Giant arena. Every element added here
+        // is checked to sit outside RoofArenaHalf and creates no collider, so arena geometry,
+        // physics and the boss fight are untouched. User-facing helicopter art is deferred to Astra.
+        private static Vector2? DressRoofExterior(Vector2 center,
+            System.Func<string, Vector2, Vector2, Color, int, GameObject> tile,
+            System.Func<Vector2, Vector2, bool> keep)
+        {
+            float halfX = RoofArenaHalf.x, halfY = RoofArenaHalf.y;
+            float px = halfX + 1.9f, py = halfY + 1.9f;
+            var concrete = new Color(.31f, .34f, .35f);
+            var concreteTop = new Color(.55f, .58f, .57f);
+            var shadow = new Color(.07f, .09f, .11f);
+            var facadeDark = new Color(.17f, .21f, .24f);
+            var facadeMid = new Color(.21f, .25f, .28f);
+            var facadeLight = new Color(.27f, .31f, .34f);
+            var windowWarm = new Color(.90f, .76f, .42f);
+            var windowCool = new Color(.52f, .72f, .78f);
+            var steel = new Color(.34f, .40f, .44f);
+            var rust = new Color(.42f, .31f, .24f);
+            var redLight = new Color(.96f, .30f, .24f);
+            var amberLight = new Color(1f, .66f, .22f);
+
+            GameObject Exterior(string label, Vector2 offset, Vector2 size, Color color, int order)
+            {
+                bool outside = Mathf.Abs(offset.x) - size.x * .5f >= halfX - .0001f ||
+                               Mathf.Abs(offset.y) - size.y * .5f >= halfY - .0001f;
+                if (!outside)
+                    throw new System.InvalidOperationException(label + " must stay outside the Giant arena.");
+                Vector2 world = center + offset;
+                if (keep != null && !keep(world, size)) return null;
+                return tile(label, world, size, color, order);
+            }
+
+            float horizontalHalf = px + .28f;
+            float verticalHalf = py + .28f;
+            foreach (int side in new[] { -1, 1 })
+            {
+                Exterior("Парапет крыши", new Vector2(0, side * py), new Vector2(horizontalHalf * 2f, .55f), concrete, -5);
+                Exterior("Кромка парапета", new Vector2(0, side * (py - .19f)), new Vector2(horizontalHalf * 2f, .10f), concreteTop, -4);
+                Exterior("Парапет крыши", new Vector2(side * px, 0), new Vector2(.55f, verticalHalf * 2f), concrete, -5);
+                Exterior("Кромка парапета", new Vector2(side * (px - .19f), 0), new Vector2(.10f, verticalHalf * 2f), concreteTop, -4);
+            }
+            foreach (int sx in new[] { -1, 1 })
+            foreach (int sy in new[] { -1, 1 })
+                Exterior("Сигнальный огонь", new Vector2(sx * px, sy * py), new Vector2(.30f, .30f),
+                    sx == sy ? redLight : amberLight, 2);
+
+            Vector2[] cornerSizes =
+            {
+                new(3.5f, 2.9f), new(3.2f, 3.1f), new(3.6f, 2.7f), new(3.3f, 3.0f)
+            };
+            int corner = 0;
+            foreach (int sx in new[] { -1, 1 })
+            foreach (int sy in new[] { -1, 1 })
+            {
+                Vector2 building = new Vector2(sx * 18.1f, sy * 15.95f);
+                Vector2 size = cornerSizes[corner];
+                Color facade = (corner & 1) == 0 ? facadeDark : facadeMid;
+                Exterior("Тень соседнего здания", building + new Vector2(sx * .22f, sy * .20f),
+                    size + new Vector2(.36f, .32f), shadow, -8);
+                Exterior("Соседнее здание", building, size, facade, -7);
+                Exterior("Крыша соседнего здания", building + new Vector2(-sx * .1f, -sy * .08f),
+                    size - new Vector2(.42f, .42f), facadeLight, -6);
+                float innerX = -sx * (size.x * .5f - .17f);
+                Exterior("Фасад соседнего здания", building + new Vector2(innerX, 0),
+                    new Vector2(.28f, size.y - .32f), facadeLight, -5);
+                for (int w = -1; w <= 1; w += 2)
+                    Exterior("Окно фасада", building + new Vector2(innerX, w * size.y * .22f),
+                        new Vector2(.30f, .42f), (corner + w) % 2 == 0 ? windowWarm : windowCool, -4);
+                Exterior("Технический ящик", building + new Vector2(sx * .55f, -sy * .35f),
+                    new Vector2(.86f, .64f), steel, -5);
+                corner++;
+            }
+
+            Vector2 north = new Vector2(0f, halfY + 4.25f);
+            Vector2 northSize = new Vector2(5.2f, 2.1f);
+            Exterior("Тень соседнего здания", north + new Vector2(.18f, .20f),
+                northSize + new Vector2(.36f, .32f), shadow, -8);
+            Exterior("Соседнее здание", north, northSize, facadeMid, -7);
+            Exterior("Крыша соседнего здания", north + new Vector2(-.08f, .06f),
+                northSize - new Vector2(.44f, .44f), facadeLight, -6);
+            Exterior("Фасад соседнего здания", north + Vector2.down * (northSize.y * .5f - .17f),
+                new Vector2(northSize.x - .34f, .28f), facadeLight, -5);
+            for (int w = -1; w <= 1; w += 2)
+                Exterior("Окно фасада", north + new Vector2(w * 1.25f, -(northSize.y * .5f - .17f)),
+                    new Vector2(.44f, .30f), w < 0 ? windowWarm : windowCool, -4);
+            Exterior("Сигнальный огонь", north + new Vector2(2.05f, .72f), new Vector2(.20f, .20f), amberLight, 2);
+
+            Vector2 south = new Vector2(0f, -(halfY + 4.3f));
+            Vector2 southSize = new Vector2(4.4f, 2.0f);
+            Exterior("Тень соседнего здания", south + new Vector2(.18f, -.20f),
+                southSize + new Vector2(.36f, .32f), shadow, -8);
+            Exterior("Соседнее здание", south, southSize, facadeDark, -7);
+            Exterior("Крыша соседнего здания", south + new Vector2(-.08f, .08f),
+                southSize - new Vector2(.44f, .44f), facadeLight, -6);
+            Exterior("Фасад соседнего здания", south + Vector2.up * (southSize.y * .5f - .17f),
+                new Vector2(southSize.x - .34f, .28f), facadeLight, -5);
+            for (int w = -1; w <= 1; w += 2)
+                Exterior("Окно фасада", south + new Vector2(w * 1.05f, southSize.y * .5f - .17f),
+                    new Vector2(.42f, .30f), w > 0 ? windowWarm : windowCool, -4);
+            Exterior("Сигнальный огонь", south + new Vector2(-1.72f, -.70f), new Vector2(.20f, .20f), amberLight, 2);
+
+            Vector2[] wirePoints =
+            {
+                new(-8.3f, halfY + 2.95f), new(-2.85f, halfY + 2.82f),
+                new(2.85f, halfY + 2.82f), new(8.3f, halfY + 2.95f)
+            };
+            for (int i = 0; i < wirePoints.Length - 1; i++)
+            {
+                Vector2 a = wirePoints[i], b = wirePoints[i + 1];
+                Vector2 span = b - a;
+                var wire = Exterior("Кабель крыши", (a + b) * .5f, new Vector2(span.magnitude, .075f),
+                    new Color(.11f, .13f, .15f), -3);
+                if (wire != null)
+                    wire.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(span.y, span.x) * Mathf.Rad2Deg);
+            }
+            foreach (var pole in new[] { new Vector2(-8.3f, halfY + 2.95f), new Vector2(8.3f, halfY + 2.95f) })
+            {
+                Exterior("Опора кабеля", pole, new Vector2(.34f, .34f), steel, -4);
+                Exterior("Изолятор опоры", pole, new Vector2(.14f, .14f), concreteTop, -3);
+            }
+
+            Vector2 vent = new Vector2(6.4f, -(halfY + 3.05f));
+            Exterior("Вентиляционная шахта", vent, new Vector2(1.45f, 1.10f), facadeLight, -4);
+            Exterior("Решётка вентиляции", vent, new Vector2(.95f, .55f), new Color(.09f, .12f, .14f), -3);
+            for (int slat = -1; slat <= 1; slat++)
+                Exterior("Ламель вентиляции", vent + Vector2.up * (slat * .16f),
+                    new Vector2(.82f, .055f), new Color(.30f, .34f, .37f), -2);
+
+            Vector2 pipe = new Vector2(-6.4f, -(halfY + 3.05f));
+            Exterior("Труба крыши", pipe + Vector2.right * .4f, new Vector2(2.8f, .22f), rust, -4);
+            Exterior("Колено трубы", pipe - Vector2.right * 1.1f + Vector2.down * .25f,
+                new Vector2(.28f, .80f), rust, -4);
+            Exterior("Труба крыши", pipe + Vector2.down * .5f, new Vector2(2.0f, .18f), steel, -4);
+            Exterior("Колено трубы", pipe + Vector2.right * 1.4f + Vector2.down * .25f,
+                new Vector2(.28f, .80f), rust, -4);
+
+            Vector2 box = new Vector2(10.4f, -(halfY + 3.05f));
+            Exterior("Технический ящик", box, new Vector2(1.05f, .88f), new Color(.42f, .46f, .49f), -4);
+            Exterior("Крышка ящика", box + new Vector2(-.12f, .05f), new Vector2(.16f, .68f),
+                new Color(.20f, .24f, .27f), -3);
+            Exterior("Технический ящик", box + new Vector2(1.05f, .10f), new Vector2(.62f, .58f),
+                new Color(.32f, .38f, .42f), -4);
+            Exterior("Сигнальный огонь", box + new Vector2(1.05f, .10f), new Vector2(.16f, .16f), amberLight, 2);
+
+            GameObject board = null;
+            Vector2 boardPosition = new Vector2(0f, halfY + 1.35f);
+            for (int attempt = 0; attempt < 2 && board == null; attempt++)
+            {
+                if (attempt == 1) boardPosition.y = -(halfY + 1.35f);
+                board = Exterior("Вывеска площадки", boardPosition, new Vector2(8.8f, .68f), new Color(.07f, .12f, .15f), 1);
+            }
+            if (board != null)
+            {
+                Exterior("Рама вывески площадки", boardPosition + Vector2.up * .35f, new Vector2(8.8f, .07f), amberLight, 2);
+                Exterior("Рама вывески площадки", boardPosition + Vector2.down * .35f, new Vector2(8.8f, .07f), amberLight, 2);
+                return boardPosition;
+            }
+            return null;
+        }
+
+        // Roof arrival dressing in the entry room: lift exit and roof sign. No colliders are added.
+        internal static void DressRoofArrival(Stage5PreviewController view, Vector2 entryCenter)
+        {
+            Vector2 door = entryCenter + new Vector2(-4.35f, 4.25f);
+            view.Tile("Рама лифта на крыше", door, new Vector2(2.35f, 1.55f), new Color(.20f, .25f, .28f), 1);
+            view.Tile("Двери лифта на крыше", door, new Vector2(2.05f, 1.25f), new Color(.42f, .51f, .56f), 2);
+            view.Tile("Створки лифта на крыше", door, new Vector2(.075f, 1.25f), new Color(.11f, .15f, .18f), 2);
+            view.Tile("Индикатор выхода с лифта", door + new Vector2(.86f, .53f), new Vector2(.18f, .13f),
+                new Color(.46f, .94f, .66f), 2);
+            Stage5PreviewController.WorldLabel(view.transform, door + Vector2.up * 1.06f, LiftExitSign);
+            Vector2 sign = entryCenter + new Vector2(1.75f, 5.05f);
+            view.Tile("Вывеска крыши", sign, new Vector2(8.6f, .86f), new Color(.07f, .13f, .16f), 1);
+            view.Tile("Рама вывески крыши", sign + Vector2.up * .40f, new Vector2(8.6f, .07f),
+                new Color(.88f, .66f, .28f), 2);
+            view.Tile("Рама вывески крыши", sign + Vector2.down * .40f, new Vector2(8.6f, .07f),
+                new Color(.88f, .66f, .28f), 2);
+            Stage5PreviewController.WorldLabel(view.transform, sign, RoofSign);
         }
 
         private static void DressStreet(Stage5PreviewController view, int segmentIndex)
