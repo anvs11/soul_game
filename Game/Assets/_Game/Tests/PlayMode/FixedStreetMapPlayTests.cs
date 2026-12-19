@@ -2633,6 +2633,10 @@ namespace Game.Tests
                 if (district==2)
                 {
                     yield return Until(()=>boss.Flocks==2);
+                    var flock=Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None)
+                        .Where(r=>r.name=="Ворон" && r.enabled).ToArray();
+                    Assert.AreEqual(7,flock.Length);
+                    Assert.IsTrue(flock.All(r=>r.sortingOrder==8));
                     Assert.That(boss.RocketCount,Is.EqualTo(10));
                     yield return new WaitForSeconds(5);
                     Assert.That(boss.Flocks,Is.EqualTo(2));

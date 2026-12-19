@@ -347,6 +347,7 @@ namespace Game.AI
                     if (bounces == 3) travelLeft = 6;
                     payloadHeading = Vector2.Reflect(payloadHeading, wall.normal).normalized;
                     trail ??= CreateMarker("Ricochet", Color.yellow);
+                    trail.sortingOrder = Skin.sortingOrder + 1;
                     trail.sprite = CityActorArt.Solid;
                     trailTime = .16f;
                     trail.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(payloadHeading.y, payloadHeading.x) * Mathf.Rad2Deg);

@@ -45,6 +45,7 @@ namespace Game.AI
         protected override void Tick(float dt)
         {
             facing = ToHero.normalized;
+            if (visor != null) visor.enabled = Shield > 0;
             if (Shield > 0)
             {
                 visor ??= CreateMarker("Щит патруля",Color.white);

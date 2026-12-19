@@ -25,6 +25,9 @@ namespace Game.StreetMap
         public string RoomId => room.RoomId;
         public IReadOnlyList<DoorController> Doors => doors;
         public event Action<RoomController> Cleared;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal event Action<RoomController,string> Materialized;
+#endif
         internal Func<bool> CanBeginEncounter { get; set; }
         internal Func<RoomController, bool> CanPublishClear { get; set; }
         public event Action<RoomController, string, string, Vector2> EnemyDefeated;
@@ -176,6 +179,9 @@ namespace Game.StreetMap
             Action died = () => ObserveDeath(id);
             if (!State.MarkMaterialized(id)) return false;
             bindings.Add(id,new Binding {Target=target,Died=died}); target.Died += died;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            Materialized?.Invoke(this,id);
+#endif
             return true;
         }
         private void ObserveDeath(string id)

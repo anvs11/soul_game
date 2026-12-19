@@ -62,8 +62,6 @@ namespace Game.AI
             portrait.sprite=HeavyFrames.Body(district,Stage,face,step,raised,roll);
             // POLISH-04: diagnostic foot-anchored scale study; no-op while Factor is 1.
             CityBossScaleStudy.Apply(portrait);
-            if(frost!=null) frost.sortingOrder=5;
-            if(cue!=null) cue.sortingOrder=6;
             if(district==0 && phase==Phase.Windup && cue!=null)
                 cue.color=new Color(1,.48f,.12f,.25f+.18f*Mathf.Clamp01(1-(actionAt-clock)/.7f));
         }

@@ -210,7 +210,7 @@ namespace Game.AI
             marker.transform.SetParent(transform, false);
             marker.sprite = (circular ? Resources.Load<Sprite>("Stage4AreaMarker") : null) ?? Skin.sprite;
             marker.color = color;
-            marker.sortingOrder = Skin.sortingOrder - 1;
+            marker.sortingOrder = Mathf.Max(Skin.sortingOrder - 1, 2);
             marker.enabled = false;
             return marker;
         }

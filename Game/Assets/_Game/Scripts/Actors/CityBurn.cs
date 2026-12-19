@@ -23,7 +23,7 @@ namespace Game.Actors
             {
                 glow = new GameObject("CITY Status").AddComponent<SpriteRenderer>();
                 glow.transform.SetParent(transform, false);
-                glow.sortingOrder = 7;
+                glow.sortingOrder = 12;
             }
             Animate();
             glow.enabled = true;
@@ -31,6 +31,9 @@ namespace Game.Actors
 
         private void Animate()
         {
+            float sx = Mathf.Max(.0001f, Mathf.Abs(transform.lossyScale.x));
+            float sy = Mathf.Max(.0001f, Mathf.Abs(transform.lossyScale.y));
+            if (glow != null) glow.transform.localScale = new Vector3(1f / sx, 1f / sy, 1f);
             int frame=(int)(Time.time*12)%4, key=frame+(poisoned?4:0);
             if(Frames[key]==null)
             {
@@ -55,11 +58,15 @@ namespace Game.Actors
             glow.sprite=Frames[key];
         }
 
+        private void LateUpdate()
+        {
+            if (ticks > 0 && glow != null && glow.enabled) Animate();
+        }
+
         private void FixedUpdate()
         {
             if (ticks == 0) return;
             if (receiver.IsDead) { OnDisable(); return; }
-            Animate();
             untilTick -= Time.fixedDeltaTime;
             if (untilTick > 0) return;
             --ticks;

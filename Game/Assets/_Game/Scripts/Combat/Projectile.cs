@@ -17,6 +17,9 @@ namespace Game.Combat
         private Color originalColor;
         private Sprite originalSprite;
         internal static event Action<int,Vector2> ArrowLanded;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal static event Action<Projectile,int,bool?> FlightObserved;
+#endif
         public void Launch(in ProjectileSpawnRequest value, Action<Projectile> release)
         {
             request = value; position = value.Position; remaining = value.Lifetime;
@@ -48,6 +51,9 @@ namespace Game.Combat
             if (skin != null) skin.color = value.Damage.DamageType == DamageType.Fire
                 ? new Color(1f,.39f,.11f) : value.Damage.DamageType==DamageType.Toxic ? Color.green : value.Arrow?Color.white:originalColor;
             gameObject.SetActive(true);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            FlightObserved?.Invoke(this,request.OwnerActorId,null);
+#endif
         }
         private void FixedUpdate()
         {
@@ -80,6 +86,9 @@ namespace Game.Combat
                     var damage = request.Damage;
                     var impact = new DamagePacket(damage.SourceActorId, damage.Amount, damage.DamageType,
                         damage.AttackId, damage.ProtectionSecondsOverride, closest.normal);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    FlightObserved?.Invoke(this,request.OwnerActorId,receiver!=null);
+#endif
                     try { if (receiver != null) receiver.ApplyDamage(in impact); }
                     finally { FinishFlight(closest.centroid-direction*.1f); }
                     return;
@@ -137,12 +146,18 @@ namespace Game.Combat
             var damage = request.Damage;
             var impact = new DamagePacket(damage.SourceActorId, damage.Amount, damage.DamageType,
                 damage.AttackId, damage.ProtectionSecondsOverride, -direction);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            FlightObserved?.Invoke(this,request.OwnerActorId,closestReceiver!=null);
+#endif
             try { if (closestReceiver != null) closestReceiver.ApplyDamage(in impact); }
             finally { FinishFlight(position + direction * Mathf.Max(0, closestAlong)); }
             return true;
         }
         private void FinishFlight(Vector2 end)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if(active) FlightObserved?.Invoke(this,request.OwnerActorId,false);
+#endif
             bool arrow=request.Arrow;
             int owner=request.OwnerActorId;
             Despawn();

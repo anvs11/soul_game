@@ -27,7 +27,7 @@ namespace Game.UI
             health=GetComponent<DamageReceiver>();
             role=actor switch { SlimeGrenadier=>0, ShieldShotgun=>1, TeleportNurse=>2, _=>3 };
             var source=GetComponent<SpriteRenderer>();
-            order=source.sortingOrder;
+            order=Mathf.Max(source.sortingOrder,3);
             source.forceRenderingOff=true;
             body=Layer("CITY Elite",order);
             if(role==1)

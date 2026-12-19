@@ -91,10 +91,16 @@ namespace Game.Combat
         }
         // An accepted swing costs stamina even when it misses or a target rejects damage.
         public bool TryMeleeAttack() => TrySwing(MeleeCost,MeleeInterval);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal static event Action<WeaponRuntimeState,float> StaminaSpent;
+#endif
         internal bool TrySwing(float cost,float interval)
         {
             if (!IsMelee || meleeCooldown > .000001f || Stamina < cost) return false;
             Stamina -= cost;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            StaminaSpent?.Invoke(this,cost);
+#endif
             meleeCooldown = interval;
             knifeRecoveryDelay = KnifeRecoveryPause;
             return true;

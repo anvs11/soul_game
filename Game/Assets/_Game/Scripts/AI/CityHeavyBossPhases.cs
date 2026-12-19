@@ -16,6 +16,8 @@ namespace Game.AI
             public SpriteRenderer Payload;
             public Vector2 Origin;
             public float Start, Delay, Lifetime, Radius;
+            public float BaseScale;
+            public Color BaseColor;
             public bool Poison, Acid;
             public int Batch;
         }
@@ -295,13 +297,14 @@ namespace Game.AI
 
         private void BeginCrows()
         {
-            equipment.enabled = false;
+            if (equipment != null) equipment.enabled = false;
             Flocks++;
             foreach (var gun in guns) if (gun != null) gun.enabled = false;
             Skin.color = Color.Lerp(baseColor, new Color(.92f,.27f,.20f), .22f * milestones);
             crowOrigin = arenaCenter + Vector2.up * 8;
             aim = (HeroPosition - crowOrigin).normalized;
             if (aim == Vector2.zero) aim = Vector2.down;
+            ShowCrowsAtWire();
             contacted = false;
             Warn(HeroPosition, 2);
             cue.sprite = CityActorArt.Solid;
@@ -325,7 +328,6 @@ namespace Game.AI
             for (int i = 0; i < crows.Length; i++)
             {
                 var bird = crows[i];
-                bird.sortingOrder=8;
                 bird.flipY=flight>0 && Mathf.Sin(clock*28+i)>.2f;
                 Vector2 position = crowOrigin + aim * distance + Vector2.Perpendicular(aim) * ((i - 3) * .68f);
                 ShowMarker(bird, position, Vector2.one * .72f, Color.white);
@@ -337,12 +339,14 @@ namespace Game.AI
 
         private void ShowCrowsAtWire()
         {
+            Vector2 wire = Vector2.Perpendicular(aim.sqrMagnitude>.0001f ? aim.normalized : Vector2.down);
             for (int i = 0; i < crows.Length; i++)
             {
                 var bird = crows[i] ??= CreateArenaMarker("Ворон", false);
                 bird.flipY=false;
+                bird.sortingOrder=8;
                 bird.sprite = CityActorArt.Crow;
-                ShowMarker(bird, crowOrigin + Vector2.right * ((i - 3) * .68f), Vector2.one * .66f, Color.white);
+                ShowMarker(bird, crowOrigin + wire * ((i - 3) * .68f), Vector2.one * .66f, Color.white);
             }
         }
 
@@ -358,6 +362,7 @@ namespace Game.AI
             payload.sortingOrder=9;
             ground.Add(new GroundEffect { Center = landing, Marker = marker, Delay = clock + delay,
                 Origin = Body.position, Start = clock, Payload = payload,
+                BaseScale = marker.transform.localScale.x, BaseColor = marker.color,
                 Lifetime = lifetime, Radius = radius, Poison = poison, Acid = acid, Batch = sequence });
         }
 
@@ -394,6 +399,8 @@ namespace Game.AI
                     effect.Payload = null;
                 }
                 effect.Marker.color = effect.Acid ? new Color(.34f,.90f,.14f,.5f) : effect.Poison ? BatchTint(effect.Batch,.48f) : new Color(.96f,.32f,.11f,.48f);
+                effect.BaseColor = effect.Marker.color;
+                effect.BaseScale = effect.Marker.transform.localScale.x;
                 if (HeroWithin(effect.Center, effect.Radius))
                 {
                     if (effect.Acid) SlowAcid();

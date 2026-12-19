@@ -29,6 +29,49 @@ namespace Game.Tests
         }
 
         [UnityTest]
+        public IEnumerator CityEvolution_StatusVisualLifecycle()
+        {
+            const float protection = 3f;
+            var target = new GameObject("CITY status test");
+            try
+            {
+                target.SetActive(false);
+                var receiver = target.AddComponent<Game.Actors.DamageReceiver>();
+                receiver.Configure(100, 0, protection);
+                target.SetActive(true);
+                var hit = new DamagePacket(1, 10, DamageType.Fire);
+                double start = Time.timeAsDouble;
+                Assert.IsTrue(receiver.ApplyDamage(hit).Applied);
+                var status = target.transform.Find("CITY Status");
+                Assert.IsNotNull(status);
+                var glow = status.GetComponent<SpriteRenderer>();
+                Assert.IsNotNull(glow);
+                Assert.IsTrue(glow.enabled);
+                Assert.IsNotNull(glow.sprite);
+                Assert.AreEqual(12, glow.sortingOrder);
+
+                target.transform.localScale = new Vector3(1.5f, 2f, 1f);
+                yield return null; // Allow LateUpdate to compensate both axes.
+                Assert.AreEqual(1f, glow.transform.lossyScale.x, .01f);
+                Assert.AreEqual(1f, glow.transform.lossyScale.y, .01f);
+
+                // Three ticks at 0.56 s, independent of direct hit protection.
+                while (glow.enabled && Time.timeAsDouble < start + 3 * .56 + .5)
+                    yield return null;
+                Assert.IsFalse(glow.enabled);
+                Assert.AreEqual(84f, receiver.Health);
+                Assert.IsFalse(receiver.ApplyDamage(hit).Applied);
+                Assert.IsFalse(glow.enabled);
+                while (Time.timeAsDouble < start + protection) yield return null;
+                Assert.IsTrue(receiver.ApplyDamage(hit).Applied);
+                Assert.AreEqual(74f, receiver.Health);
+                Assert.IsTrue(glow.enabled);
+                Assert.IsNotNull(glow.sprite);
+            }
+            finally { Object.Destroy(target); }
+        }
+
+        [UnityTest]
         public IEnumerator CityEvolution_Equipment()
         {
             yield return StartVisualPreview("Арсенал и прыгун");

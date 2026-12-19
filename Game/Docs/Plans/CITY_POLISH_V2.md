@@ -21,10 +21,13 @@ After this work the `release/city-deploy-1` branch has a reproducible technical 
   - Evidence: `Game/TestResults/polish05-play` — `CityPolish_EnemyPersonalitiesCoverSixDistrictsAndStayDistinct` and `CityPolish_EnemyPersonalitiesPoseOnlyWithoutTouchingCombatContract` passed; 18 frames (warn/action/late per enemy) with `personality.json` profiles and Astra briefs under `.../galleries/.../<enemy_type>/1x/...`; regression `Game/TestResults/polish05-regress` `District` 17/17 passed. Collider radius/offset/body scale, actor transform scale, turn timing and held item envelopes checked unchanged.
 - [x] POLISH-06: non-physical rooftop/helipad dressing (markings, parapets, skyline, utilities, signage) outside the combat zone, captures and tests.
   - Evidence: `Game/TestResults/polish06-play` — `CityPolish_RoofDressingStaysOutsideArenaAndAddsNoColliders` (office lift → roof segment `3-5` transition, 32 pad stripes/3 H marks/wreck preserved, exterior tiles outside arena and clear of rooms/corridors, no colliders or World layer, sorting ≤2, lift exit/roof/helipad labels, overview + lift-exit frames) and `CityPolish_GiantArenaDressingKeepsFightPhysicsAndCapturesCombat` (Giant practice phase 2 combat, walls/hitbox unchanged, dressing non-physical, boss defeat still works, two combat frames) passed 2/2. Regression `Game/TestResults/polish06-regress` (CityArt_Giant, market/office lift transition, 15-segment roof route, district personalities) 5/5 passed. Frames inspected: `.../galleries/.../roof/1x/.../roof-overview.png`, `roof-exit.png`, `roof-combat-0.png`, `roof-combat-1.png`.
-- [ ] POLISH-07: technical sorting/sync fixes for existing combat effects plus reproducible balance metrics for seeds 0, 17 and 42 with specialization records.
-- [ ] Report `Game/Docs/CITY_POLISH_V2_TECH_REPORT.md`, review archive `Game/TestResults/CITY_POLISH_V2_REVIEW.zip`, extracted-link verification, full EditMode/PlayMode runs, local Web build, final commit and push to `origin/release/city-deploy-1`.
+- [x] POLISH-07 (2026-12-20). Verified world scale and status lifetime, direct hit protection, combat effects and room telemetry. Focused XML under Game/TestResults includes polish071-accept-02 (2/2), polish072-fx (5/5), polish073-json (1/1), polish073-play (4/4) and polish074-spec (4/4).
+- [x] Technical report, local Web build and full suites. See CITY_POLISH_V2_TECH_REPORT.md and revision.json in the review package.
+- [ ] Owner review and separate authorization for publication. Keep the working tree uncommitted.
 
 ## Surprises & Discoveries
+
+- The three burn ticks complete before a configured three-second protection expires. The visual can be off while a new direct hit is still blocked. Handling sets hammer stun to 0.85 s at both tested tiers. It does not stack with A.
 
 - Existing tests write flat PNG files directly into the `-testResults` directory (`CaptureCity`, `CaptureShelter`), so captures from different tests can overwrite one another and there is no metadata or automatic link check.
 - `CityHandPose.Apply` already handles recoil, reload dip, melee sweeps and bow draw, but only distinguishes melee/bow/pistol/support-in-reload; SMG, carbine, rifle and shotgun all share one generic one-hand-plus-conditional-second-hand layout.
@@ -34,6 +37,8 @@ After this work the `release/city-deploy-1` branch has a reproducible technical 
 - Batch Unity exits with code 198 (`No valid Unity Editor license found`) when the offline validity period of `%LOCALAPPDATA%\Unity\licenses\UnityEntitlementLicense.xml` lapses; this machine has no `Unity_lic.ulf`, so the fix is launching Unity Hub (`shell:AppsFolder\UnityTechnologies.UnityHub_2vrhnee42bhxm!UnityHub`) to refresh the entitlement token, after which `-batchmode -runTests` works again. The Licensing Client log (`%LOCALAPPDATA%\Unity\Unity.Licensing.Client.log`) shows `LicenseGroupOfflineValidityPeriodIsExpired` and `401 Token not found in cache` for diagnosis.
 
 ## Decision Log
+
+- 2026-12-20. Use real combat in 1-1 for 150 frames at a fixed capture interval on seeds 0, 17 and 42. Separate these samples from incidental test rooms and from human runs. Compare fresh magazines and restored counts separately. Identify the uncommitted revision by HEAD and a SHA-256 manifest covering Assets, Packages and ProjectSettings except temporary InitTestScene files.
 
 - Decision: keep existing test capture entry points (`CaptureCity`, `CaptureShelter`) compatible but route files into isolated subdirectories keyed by test/scenario/scale variant/run id, and regenerate an `index.html` gallery from files that already exist.
   Rationale: existing tests remain unchanged in behavior while new isolation and metadata requirements are met without overwriting prior artifacts.
@@ -62,7 +67,7 @@ After this work the `release/city-deploy-1` branch has a reproducible technical 
 
 ## Outcomes & Retrospective
 
-Pending completion of the seven POLISH stages.
+All seven technical stages completed. EditMode 203/203 and PlayMode 223/223 passed. Web build 20261219-214216-2d917d71 succeeded with one warning. Three-second samples cover the opening fight only. Full-run balance and visual acceptance remain open.
 
 ## Context and Orientation
 
@@ -86,7 +91,7 @@ Stage POLISH-06 extends `CityDistrictDressing.DressHelipad` with visual-only roo
 
 Stage POLISH-07 corrects effect sorting/sync orders in `CityBurn` and boss ground/vine/volley visuals relative to actors/projectiles, adds `CityCombatMetricsCollector` with machine-readable JSON per room, and adds deterministic automated scenarios for seeds 0, 17 and 42 using production stats plus specialization records (increased-magazine starting ammo and Hammer stun + balance module).
 
-Final steps create the technical report, run targeted tests after each stage, run full EditMode and PlayMode suites, build the local Web player, assemble and validate the review archive, commit each stage separately, push normally, and verify remote HEAD equals local HEAD.
+Final steps create the technical report, run targeted tests after each stage, run full EditMode and PlayMode suites, build the local Web player, assemble and validate the review archive. Stop before committing or pushing.
 
 ## Concrete Steps
 

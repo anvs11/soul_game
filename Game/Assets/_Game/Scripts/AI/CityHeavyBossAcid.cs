@@ -76,7 +76,7 @@ namespace Game.AI
                 line.sharedMaterial = vineMaterial;
                 line.sortingOrder = 2;
                 line.positionCount = path.Length;
-                line.startWidth = line.endWidth = .06f;
+                line.startWidth = line.endWidth = 2f*(width+.32f);
                 line.startColor = line.endColor = Color.yellow;
                 for (int j=0;j<=steps;j++)
                 {
@@ -117,7 +117,7 @@ namespace Game.AI
                 if (age < 0) continue;
                 if (age >= 10) { Destroy(vine.line.gameObject); vines.RemoveAt(i); continue; }
                 bool live = age < 5;
-                vine.line.startWidth = vine.line.endWidth = vine.width*2;
+                vine.line.startWidth = vine.line.endWidth = 2f*(vine.width+.32f);
                 vine.line.startColor = vine.line.endColor = live ? new Color(.6f,1,.21f) : new Color(.58f,.44f,.24f);
                 if (!Touches(vine,HeroPosition)) continue;
                 if (live && !bound[vine.cast])
@@ -167,10 +167,13 @@ namespace Game.AI
                     { rollAt = clock+4; Switch(Phase.Chase); }
                     break;
                 case Phase.Absorb:
-                    Skin.transform.localScale = Vector3.one*(1+.25f*Mathf.Clamp01(1+clock-actionAt));
+                    float absorb = Mathf.Clamp01(1+clock-actionAt);
+                    Skin.transform.localScale = Vector3.one*(1+.25f*absorb);
                     foreach (var e in ground)
                     {
-                        e.Marker.transform.position = Vector2.Lerp(e.Center,Body.position,1+clock-actionAt);
+                        e.Marker.transform.position = Vector2.Lerp(e.Center,Body.position,absorb);
+                        e.Marker.transform.localScale = Vector3.one*(e.BaseScale*(1-absorb));
+                        e.Marker.color = new Color(e.BaseColor.r,e.BaseColor.g,e.BaseColor.b,e.BaseColor.a*(1-absorb));
                         if (e.Payload != null) e.Payload.enabled = false;
                     }
                     if (clock < actionAt) return;

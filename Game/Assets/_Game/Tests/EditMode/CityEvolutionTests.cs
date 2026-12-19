@@ -133,5 +133,25 @@ namespace Game.Tests
             Assert.AreEqual(42,B(CityFamily.Bow).Direct(1));
             Assert.AreEqual(51,new CityStats(CityFamily.Bow,CityTier.B,CityModule.Handling).Direct(1));
         }
+
+        [Test]
+        public void CityPolish_MetricsJsonRoundTrip()
+        {
+            var collector = new Game.StreetMap.CityCombatMetricsCollector(17, "1-5", "elite", "automatedDiagnostic", 1, true, 1f);
+            collector.Spawn("enemy-a", 2f);
+            collector.Kill("enemy-a", 4f);
+            string json = collector.Complete(6f, "Complete", 7, 3, 0);
+            var record = JsonUtility.FromJson<Game.StreetMap.CityCombatMetricsCollector.RoomRecord>(json);
+            Assert.AreEqual("1-5",record.segment);
+            Assert.AreEqual("elite",record.room);
+            Assert.AreEqual(17, record.seed);
+            Assert.AreEqual("automatedDiagnostic", record.scenarioKind);
+            Assert.AreEqual(5f, record.roomSeconds);
+            Assert.AreEqual(5f, record.bossFightSeconds);
+            Assert.AreEqual(2f, record.enemyKillSeconds[0]);
+            Assert.AreEqual(3, record.ammoSpent);
+            Assert.AreEqual(7, record.damageTaken);
+            Assert.AreEqual(0, record.deaths);
+        }
     }
 }

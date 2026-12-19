@@ -18,6 +18,132 @@ namespace Game.Tests
 {
     public sealed partial class FixedStreetMapPlayTests
     {
+        [System.Serializable]
+        private sealed class SpecializationSample
+        {
+            public string scenarioKind="automatedDiagnostic", weapon, tier, specialization, module;
+            public int magazine, reserve, restoredMagazine, restoredReserve;
+            public float stun, measuredStun;
+        }
+
+        [UnityTest]
+        public IEnumerator CityPolish_Specializations()
+        {
+            yield return StartVisualPreview("Арсенал и прыгун",17);
+            var hero=Object.FindFirstObjectByType<StreetMapScreen>().Player;
+            var w=hero.GetComponent<WeaponController>();
+            var root=Path.Combine(CityVisualDiagnostics.ResultsRoot(),"metrics",CityVisualDiagnostics.RunId,"specializations");
+            Directory.CreateDirectory(root);
+            void Record(SpecializationSample sample,CityTier tier)
+            {
+                sample.tier=tier==CityTier.I?"I":"III";
+                sample.specialization=tier==CityTier.I?"none":tier.ToString();
+                sample.module=w.Effective.Module.ToString();
+                File.WriteAllText(Path.Combine(root,$"{sample.weapon}-{tier}-{sample.module}.json"),JsonUtility.ToJson(sample,true));
+            }
+            w.Module=CityModule.Standard;
+            w.State.SetSelected(true);
+            foreach(var (family,standard,extended,reserve) in new[]{
+                (CityFirearm.SubmachineGun,18,24,24),(CityFirearm.Rifle,30,36,15),(CityFirearm.Shotgun,6,8,6)})
+            foreach(var tier in new[]{CityTier.I,CityTier.A})
+            {
+                w.Loadout=new CityLoadout(_=>tier);
+                w.EquipCityFirearm(family,false);
+                var sample=new SpecializationSample{weapon=family.ToString(),magazine=w.State.Magazine,reserve=w.State.ReserveAmmo};
+                Assert.AreEqual(tier==CityTier.I?standard:extended,sample.magazine);
+                Assert.AreEqual(reserve,sample.reserve);
+                int previous=tier==CityTier.I?extended:standard;
+                w.EquipCityFirearm(family,false,previous,3);
+                sample.restoredMagazine=w.State.Magazine;
+                sample.restoredReserve=w.State.ReserveAmmo;
+                Assert.AreEqual(Mathf.Min(previous,sample.magazine),sample.restoredMagazine);
+                Assert.AreEqual(previous+3,sample.restoredMagazine+sample.restoredReserve);
+                Record(sample,tier);
+            }
+            w.SetBlade(CityBlade.Hammer);
+            w.State.SetSelected(false);
+            var target=new GameObject("Stun test");
+            var old=Time.captureDeltaTime;
+            try
+            {
+                Time.captureDeltaTime=.02f;
+                target.SetActive(false);
+                target.transform.position=new Vector3(-125,0);
+                target.AddComponent<CircleCollider2D>();
+                target.AddComponent<DamageReceiver>().Configure(500,0,0);
+                var senses=target.AddComponent<EnemyPerception>();
+                target.SetActive(true);
+                Physics2D.SyncTransforms();
+                var blade=MeleeWeaponDefinition.For(CityBlade.Hammer);
+                foreach(var tier in new[]{CityTier.I,CityTier.A})
+                foreach(var module in new[]{CityModule.Standard,CityModule.Handling})
+                {
+                    w.Loadout=new CityLoadout(_=>tier);
+                    w.Module=module;
+                    var stats=w.Effective;
+                    Assert.AreEqual(module==CityModule.Handling?.85f:tier==CityTier.A?.75f:.55f,stats.Stun);
+                    float start=Time.time;
+                    hero.GetComponent<MeleeAttack>().Swing((Vector2)target.transform.position-Vector2.right,
+                        Vector2.right,1,CombatFaction.Neutral,~0,Time.frameCount,stats.Damage,blade.Range,blade.Arc,stats.Stun);
+                    Assert.IsTrue(senses.Stunned);
+                    for(int i=0;i<60 && senses.Stunned;i++)yield return null;
+                    Assert.IsFalse(senses.Stunned);
+                    float elapsed=Time.time-start;
+                    Assert.That(elapsed,Is.InRange(stats.Stun-.001f,stats.Stun+.025f));
+                    Record(new SpecializationSample{weapon="Hammer",stun=stats.Stun,measuredStun=elapsed},tier);
+                }
+            }
+            finally {Time.captureDeltaTime=old;Object.Destroy(target);}
+        }
+
+        [UnityTest]
+        public IEnumerator CityPolish_RoomMetrics([Values(0,17,42)] int seed)
+        {
+            var run=boot.Coordinator;
+            var plan=new EncounterPlanner().Generate(new EncounterRequest(seed,1,1,StreetMapCatalog.Create())).Plan;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            run.StartRun(RunRequest.Stage5City(plan,true,useCityLayoutVariants:true));
+            yield return Until(()=>run.Phase==RunPhase.InArena);
+            var map=Object.FindFirstObjectByType<StreetMapScreen>();
+            var report=map.GetComponent<CityCombatReport>();
+            report.ScenarioKind="automatedDiagnostic";
+            var hero=map.Player;
+            var w=hero.GetComponent<WeaponController>();
+            Assert.IsFalse(w.CityBossPractice);
+            Assert.NotNull(w.Loadout);
+            Assert.AreEqual(CityFamily.Pistol,w.ActiveFamily);
+            var input=SetSewerTestInput(hero);
+            var room=map.Rooms[0];
+            var old=Time.captureDeltaTime;
+            try
+            {
+                Time.captureDeltaTime=.02f;
+                Park(hero.GetComponent<Rigidbody2D>(),map.MapRooms[1].Center);
+                yield return Until(()=>room.State.AliveCount==room.State.Plan.Waves[0].Spawns.Count);
+                input.Attack=true;
+                for(int frame=0;frame<150 && report.LastMetricsFile==null;frame++)
+                    yield return null;
+                input.Attack=false;
+                report.SaveMetrics("sample-150-frames");
+                Assert.IsTrue(File.Exists(report.LastMetricsFile));
+                var data=JsonUtility.FromJson<CityCombatMetricsCollector.RoomRecord>(File.ReadAllText(report.LastMetricsFile));
+                Assert.AreEqual(seed,data.seed);
+                Assert.AreEqual("automatedDiagnostic",data.scenarioKind);
+                Assert.AreEqual("combat_a",data.room);
+                Assert.AreEqual("1-1",data.segment);
+                Assert.AreEqual("Pistol",data.weapon);
+                Assert.AreEqual("I",data.tier);
+                Assert.Greater(data.roomSeconds,0);
+                Assert.Greater(data.ammoSpent,0);
+                Assert.AreEqual(data.ammoSpent,data.hits+data.misses+data.inFlight);
+                Assert.AreEqual(data.enemyIds.Count,data.enemyKillSeconds.Count);
+                Assert.AreEqual(-1f,data.bossFightSeconds);
+            }
+            finally {input.Attack=false;Time.captureDeltaTime=old;}
+            map.Leave();
+            yield return Until(()=>run.Phase==RunPhase.Home);
+        }
+
         [UnityTest]
         public IEnumerator CityPolish_CaptureSequencesAreReproducibleAtOneAndHalfSpeed()
         {
