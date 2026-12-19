@@ -17,6 +17,7 @@ namespace Game.AI
             if(IsDead || !Skin.enabled)
             {
                 if(portrait!=null) portrait.enabled=false;
+                HideArms();
                 return;
             }
             if(portrait==null)
@@ -40,6 +41,7 @@ namespace Game.AI
             float rotation=phase==Phase.Roll?1-(actionAt-clock)/.65f:
                 (clock-actionAt)*CityBossTuning.PoliceSpeed*1.5f/CityBossTuning.PoliceRoll;
             float bob=Mathf.Abs(step)*.068f+Mathf.Sin(clock*4)*.022f;
+            if(district==0 && travel>.001f)bob-=.075f*Mathf.Abs(Mathf.Cos(stride));
             portrait.enabled=true;
             portrait.flipX=look.x<0;
             portrait.transform.localPosition=Vector3.up*(roll?0:.53f+bob-(phase==Phase.Windup?.15f:0));
@@ -60,8 +62,9 @@ namespace Game.AI
                 }
             }
             portrait.sprite=HeavyFrames.Body(district,Stage,face,step,raised,roll);
-            // POLISH-04: diagnostic foot-anchored scale study; no-op while Factor is 1.
+            CityBossScaleStudy.ApplyScale(portrait,ProductionScale);
             CityBossScaleStudy.Apply(portrait);
+            if(district==0) PoseOfficer(roll,step);
             if(district==0 && phase==Phase.Windup && cue!=null)
                 cue.color=new Color(1,.48f,.12f,.25f+.18f*Mathf.Clamp01(1-(actionAt-clock)/.7f));
         }
@@ -261,6 +264,7 @@ namespace Game.AI
                 p.Line(arm-8,57,9,4,Rim,2);
                 p.Frame(arm-4,49,8,8,Gold,Deep);
                 p.Box(arm-2,51,4,4,Steel);
+                if(!roll)continue;
                 Round(p,arm,y+5,10,12,Shade,Skin);
                 p.Line(arm-6,y+6,8,5,Light,2);
                 p.Frame(arm-8,y-2,16,6,0x52383a);

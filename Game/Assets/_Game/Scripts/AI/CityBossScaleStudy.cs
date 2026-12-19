@@ -3,11 +3,7 @@ using UnityEngine;
 
 namespace Game.AI
 {
-    // POLISH-04 diagnostic presentation-scale study for the four big bosses
-    // (Policeman, Butcher, Giant, Sludge). Production never assigns Factor, so it stays
-    // at DefaultFactor (1) and every boss renders exactly as before. The study only
-    // rescales the portrait renderer around the sprite's own foot line so the feet stay
-    // on the ground; colliders, rigidbodies, AI state and telegraph sizes are untouched.
+    // The diagnostic multiplier remains relative to the current production portrait.
     public static class CityBossScaleStudy
     {
         public const float DefaultFactor = 1f;
@@ -38,7 +34,11 @@ namespace Game.AI
         // opaque pixel stays fixed while the presentation size changes by Factor.
         internal static void Apply(SpriteRenderer portrait)
         {
-            float factor = Factor;
+            ApplyScale(portrait,Factor);
+        }
+
+        internal static void ApplyScale(SpriteRenderer portrait,float factor)
+        {
             if (portrait == null || Mathf.Approximately(factor, 1f)) return;
             var body = portrait.transform;
             Vector3 position = body.localPosition;

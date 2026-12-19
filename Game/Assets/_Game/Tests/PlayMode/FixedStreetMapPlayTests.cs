@@ -2020,6 +2020,9 @@ namespace Game.Tests
                     yield return null;
                     yield return null;
                     Assert.That(boss.Portrait.sprite,Is.Not.Null);
+                    Assert.That(boss.Portrait.transform.localScale.x,
+                        Is.EqualTo((boss.ArtPhase=="Roll"?.92f:district==0?.9f:1)*boss.ProductionScale).Within(.001f));
+                    Assert.That(boss.GetComponent<CircleCollider2D>().radius,Is.EqualTo(.83f));
                     Assert.That(hero.transform.Find("CITY Body").GetComponent<SpriteRenderer>().sortingOrder,Is.GreaterThan(boss.Portrait.sortingOrder));
                     CaptureCity(boss.transform.position,"side-"+i,3,640);
                 }

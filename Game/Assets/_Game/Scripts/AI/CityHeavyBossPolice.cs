@@ -15,6 +15,7 @@ namespace Game.AI
 
         private void Summon(int total)
         {
+            saluteUntil=clock+.46f;
             for (int i = 0; summoned < total && i < 48; i++)
             {
                 var point = arenaCenter + new Vector2((i%8-3.5f)*3, (i%2==0?1:-1)*(9-i/8));
@@ -58,7 +59,7 @@ namespace Game.AI
                 Vector2 direction = spin ? heading : (HeroPosition-origin).normalized;
                 var shot = new ProjectileSpawnRequest(origin,direction,7,4,.12f,World|(1<<HeroMotor.gameObject.layer),
                     ActorId,CombatFaction.Enemy,new DamagePacket(ActorId,15,protectionSecondsOverride:.1f));
-                pool.TrySpawn(in shot);
+                if(pool.TrySpawn(in shot)) muzzleTime=clock;
             }
             shotAt += spin ? .08f : .12f;
             if (!spin && ++sequence == CityBossTuning.Pairs) ReloadPolice();
