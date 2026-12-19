@@ -65,6 +65,7 @@ namespace Game.AI
             CityBossScaleStudy.ApplyScale(portrait,ProductionScale);
             CityBossScaleStudy.Apply(portrait);
             if(district==0) PoseOfficer(roll,step);
+            if(district==1) PoseBlade(false);
             if(district==0 && phase==Phase.Windup && cue!=null)
                 cue.color=new Color(1,.48f,.12f,.25f+.18f*Mathf.Clamp01(1-(actionAt-clock)/.7f));
         }
@@ -109,20 +110,20 @@ namespace Game.AI
                 Round(p,leg,y+14,6,16,Deep,Steel);
                 p.Frame(leg-6,y,15,8,Deep,Ink,Frost);
                 p.Box(leg-4,y+2,9,2,0x535268);
-                int shoulder=52+i*16;
-                Round(p,shoulder,51,9,11,Frost,Ice);
+                int shoulder=52+i*19;
+                Round(p,shoulder,51,12,12,Frost,Ice);
                 for(int k=-1;k<=1;k++)
                 {
                     p.Line(shoulder+4*k,54,i*(6+k),10-k*4,Frost,4);
                     p.Line(shoulder+4*k,56,i*(6+k),10-k*4,Snow,2);
                 }
-                int arm=raised?59:30+i*step*4;
-                p.Line(shoulder-4,46,i*4,arm-46,Ink,10);
-                p.Line(shoulder-2,48,i*4,arm-46,Frost,6);
-                Round(p,shoulder+i*4,arm,6,7,Shade,Skin);
+                p.Frame(shoulder-6,43,12,6,Frost,Ink,Snow);
+                if(raised)p.Line(shoulder,55,i*11,14,Ice,3);
             }
-            Round(p,52,47,16,19,Deep,Frost);
-            p.Frame(38,23,29,31,0x9a8b90);
+            Round(p,52,47,21,21,Deep,Frost);
+            p.Frame(35,21,35,34,0x9a8b90);
+            p.Line(38,25,0,26,Snow,2);
+            p.Line(67,24,-3,25,Blood,2);
             p.Box(40,28,21,25,0xe3cbbb);
             p.Line(41,32,1,18,Snow,3);
             p.Frame(37,39,31,6,0x503035,Ink,0x905855);
