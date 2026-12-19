@@ -36,6 +36,17 @@ namespace Game.UI
         private readonly SpriteRenderer first,second,trail;
         private static readonly Sprite[] Draws=new Sprite[24], Sweeps=new Sprite[4];
         private static Sprite glove;
+        private readonly CityLimb firing, supportArm;
+        private readonly SpriteRenderer magazine;
+        internal Vector2 Muzzle {get; private set;}
+        internal Vector2 Elbow=>firing.Elbow;
+
+        private void HideLimbs()
+        {
+            firing.Hide();
+            supportArm.Hide();
+            magazine.enabled=false;
+        }
         private string active;
         private float at=-10;
         private Vector2 locked;
@@ -60,6 +71,9 @@ namespace Game.UI
         internal CityHandPose(SpriteRenderer a,SpriteRenderer b,SpriteRenderer fx)
         {
             first=a; second=b; trail=fx;
+            firing=new CityLimb(a,0x297967,0x654032);
+            supportArm=new CityLimb(a,0x20564e,0x50342e);
+            magazine=CityLimb.Part(a,"Reload",0x586579);
             if(glove==null)
             {
                 var p=new CityPixels(8,8);
@@ -115,6 +129,7 @@ namespace Game.UI
         internal void ResetPose()
         {
             ResetCount++;
+            HideLimbs();
             active=null;
             at=-10;
             locked=default;
@@ -137,6 +152,7 @@ namespace Game.UI
             Visible=false;
             Recoil01=0;
             Action=action;
+            HideLimbs();
         }
 
         internal void Apply(WeaponController w,SpriteRenderer item,Vector3 offset,
@@ -157,7 +173,12 @@ namespace Game.UI
             Aim=aim;
             float sign=aim.x<0?-1:1;
             float angle=Mathf.Atan2(aim.y,aim.x)*Mathf.Rad2Deg;
-            float reach=.68f;
+            float reach=w.ActiveFamily switch
+            {
+                CityFamily.Knife=>.71f,CityFamily.Katana=>.79f,CityFamily.Hammer=>.76f,
+                CityFamily.Pistol=>.64f,CityFamily.SubmachineGun=>.58f,CityFamily.Shotgun=>.65f,
+                CityFamily.Carbine=>.61f,_=>.63f
+            };
             Grip=GripFor(w.ActiveFamily);
             Recoil01=0;
             Action=CityHandAction.Idle;
@@ -172,6 +193,7 @@ namespace Game.UI
                     float arc=hammer?-54:katana?(w.Combo==3?-100:w.Combo==2?72:-72):-35;
                     angle+=sign*arc*Mathf.Sin(progress*Mathf.PI);
                     reach+=(hammer?.24f:.15f)*(1-progress);
+                    angle+=sign*Mathf.Lerp(hammer?21:katana?33:15,0,Mathf.SmoothStep(0,1,progress*3));
                     trail.enabled=true;
                     trail.sprite=Sweep(Mathf.Min(3,(int)(progress*4)));
                     trail.transform.localPosition=offset;
@@ -208,7 +230,18 @@ namespace Game.UI
             Reach=reach;
             var rotation=Quaternion.Euler(0,0,angle);
             item.transform.localRotation=rotation;
-            item.transform.localPosition=offset+rotation*Vector3.right*reach;
+            // Pass vertical shots beside the head. Smoothly move to the near shoulder.
+            float high=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.50f,1,aim.y));
+            float cross=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.60f,-.04f,aim.x));
+            float arcLift=4*cross*(1-cross);
+            Vector3 socket=offset+new Vector3(high*Mathf.Lerp(-.32f,.59f,cross),
+                .105f+high*(.13f+.49f*arcLift),0);
+            if(melee && w.Windup>0) socket+=Vector3.up*.39f;
+            item.transform.localPosition=socket+rotation*Vector3.right*reach;
+            float size=item.transform.localScale.x;
+            float tip=w.Family==CityFirearm.SubmachineGun?.33f:.48f;
+            Muzzle=item.transform.localPosition+rotation*new Vector3(size*tip,
+                bow||melee?0:w.Family==CityFirearm.Pistol?.1f*sign:0,0);
             first.enabled=true;
             bool support=bow || UsesSupportHand(Grip) || (Grip==CityGrip.PistolExtended && reloading);
             second.enabled=support;
@@ -217,24 +250,35 @@ namespace Game.UI
             first.flipX=second.flipX=aim.x<0;
             first.transform.localScale=second.transform.localScale=Vector3.one*.2f;
             Vector3 itemPos=item.transform.localPosition;
-            float mainAlong=bow?.17f:melee?-.36f:Grip==CityGrip.CarbineShoulder?-.20f:-.17f;
-            float mainLateral=melee||bow?0f:-.09f*sign;
-            float supportAlong=bow?-.08f-.36f*w.DrawStrength:melee?-.17f:Grip switch
-            {
-                CityGrip.SubmachineGunTwoHand=>.18f,
-                CityGrip.CarbineShoulder=>.20f,
-                CityGrip.RifleTwoHand=>.20f,
-                CityGrip.ShotgunTwoHand=>.22f,
-                _=>.12f
-            };
-            float supportLateral=melee||bow?0f:-(.08f+.32f*Mathf.Sin(reload*Mathf.PI))*sign;
+            float mainAlong=bow?.17f:melee?(w.Blade==CityBlade.Knife?-.26f:-.39f):
+                w.Family==CityFirearm.Pistol?-.12f:-.23f;
+            float mainLateral=melee||bow?0f:-.13f*sign;
+            float feed=reloading&&!bow?Mathf.Sin(reload*Mathf.PI):0;
+            float pump=w.Family==CityFirearm.Shotgun ? .12f*Mathf.Sin(Mathf.PI*Mathf.Clamp01((age-.08f)/.32f)):0;
+            float supportAlong=bow?size*(-.08f-.375f*w.DrawStrength):melee?
+                (w.Blade==CityBlade.Hammer?-.04f:-.215f):Mathf.Lerp(.20f-pump,.015f,feed);
+            float supportLateral=melee||bow?0:-(.08f+.32f*feed)*sign;
             first.transform.localPosition=itemPos+rotation*new Vector3(mainAlong,mainLateral,0);
             second.transform.localPosition=itemPos+rotation*new Vector3(supportAlong,supportLateral,0);
-            MainWrist=(Vector2)first.transform.localPosition;
-            SupportWrist=(Vector2)second.transform.localPosition;
-            ShoulderAnchor=(Vector2)(itemPos+rotation*new Vector3(-ShoulderBack(Grip),0,0));
-            float supportAnchorAlong=Grip==CityGrip.CarbineShoulder?-.04f:supportAlong;
-            SupportAnchor=(Vector2)(itemPos+rotation*new Vector3(supportAnchorAlong,0,0));
+            MainWrist=first.transform.localPosition;
+            SupportWrist=second.transform.localPosition;
+            Vector2 root=(Vector2)offset+Vector2.up*.15f;
+            Vector2 span=new Vector2(.27f*(1-Mathf.Abs(aim.x)),.045f*aim.x);
+            ShoulderAnchor=root+span;
+            SupportAnchor=root-span;
+            firing.Pose(ShoulderAnchor,MainWrist,new Vector2(.11f,-.21f),.245f,item.sortingOrder);
+            if(!support)
+                second.transform.localPosition=SupportAnchor+new Vector2(-.06f,-.32f);
+            supportArm.Pose(SupportAnchor,second.transform.localPosition,new Vector2(-.11f,-.15f),.22f,item.sortingOrder-1);
+            magazine.enabled=feed>.12f;
+            if(magazine.enabled)
+            {
+                magazine.transform.localRotation=rotation;
+                magazine.transform.localPosition=second.transform.localPosition+rotation*Vector3.up*(.08f*sign);
+                magazine.transform.localScale=new Vector3(.12f,.29f,1);
+                magazine.sortingOrder=item.sortingOrder;
+                magazine.color=w.Family==CityFirearm.Shotgun?new Color(1,.38f,.19f):Color.white;
+            }
             Visible=true;
         }
 

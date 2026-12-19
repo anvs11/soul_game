@@ -205,7 +205,12 @@ namespace Game.Combat
                 Vector2 direction=Quaternion.Euler(0,0,angle)*aim;
                 var request=new ProjectileSpawnRequest(transform.position,direction,firearm.ProjectileSpeed,
                     firearm.ProjectileLifetime,firearm.ProjectileRadius,hitMask,identity.ActorId,identity.Faction,
-                    new DamagePacket(identity.ActorId,CityBossPractice?100f:damage,type,++attackId),bow);
+                    new DamagePacket(identity.ActorId,CityBossPractice?100f:damage,type,++attackId),bow,
+                    barrelLength:Loadout==null?0:Family switch
+                    {
+                        CityFirearm.SubmachineGun=>.94f, CityFirearm.Pistol=>1f,
+                        CityFirearm.Bow=>1.15f,_=>1.13f
+                    });
                 if(i==0)
                 {
                     if(!State.TryFire(spawner,in request)) return;

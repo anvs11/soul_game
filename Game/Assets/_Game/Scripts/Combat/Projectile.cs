@@ -30,6 +30,7 @@ namespace Game.Combat
             if (skin == null && TryGetComponent(out skin)) { originalColor = skin.color; originalSprite=skin.sprite; }
             if(skin!=null)
             {
+                skin.forceRenderingOff=value.BarrelLength>0;
                 skin.sortingOrder=14;
                 skin.sprite=value.Arrow?Game.UI.CityIcons.Get("Arrow"):originalSprite;
                 if(value.Arrow)
@@ -95,6 +96,9 @@ namespace Game.Combat
                 }
             }
             position += direction * distance;
+            // Keep the entire cast, including contacts between the actor and muzzle.
+            if(skin!=null && request.BarrelLength>0)
+                skin.forceRenderingOff=(position-request.Position).sqrMagnitude<request.BarrelLength*request.BarrelLength;
             transform.position = new Vector3(position.x, position.y, 0);
             remaining -= step;
             if (remaining <= 0) FinishFlight(position);
@@ -171,6 +175,7 @@ namespace Game.Combat
         }
         public void ResetState()
         {
+            if(skin!=null)skin.forceRenderingOff=false;
             active = false; remaining = 0; position = default; request = default;
             returnToPool = null; hits.Clear();
             transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);

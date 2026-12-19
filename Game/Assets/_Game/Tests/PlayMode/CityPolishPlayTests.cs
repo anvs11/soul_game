@@ -289,6 +289,12 @@ namespace Game.Tests
                         AssertFinite(hands.ShoulderAnchor, "shoulder anchor");
                         AssertFinite(hands.SupportAnchor, "support anchor");
                         AssertFinite(hands.MainWrist, "main wrist");
+                        AssertFinite(hands.Elbow, "elbow");
+                        AssertFinite(hands.Muzzle, "muzzle");
+                        Assert.That(Vector2.Distance(hands.MainWrist, hands.Elbow), Is.LessThan(1.05f));
+                        if(id==3 && dir.y>.65f)
+                            Assert.That(Mathf.Abs(hands.Muzzle.x)>.48f || hands.Muzzle.y>1.3f,
+                                "Pistol muzzle hidden behind the head");
                         AssertFinite(hands.SupportWrist, "support wrist");
                         Vector3 itemPos = tool.transform.localPosition;
                         Assert.That(Vector2.Dot(hands.ShoulderAnchor - (Vector2)itemPos, dir), Is.LessThan(0f),

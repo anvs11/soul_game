@@ -246,7 +246,7 @@ namespace Game.UI
             }
             for(int i=-1;i<=1;i+=2)
             {
-                if(side&&i<0) continue;
+                if(role==9 || (side&&i<0)) continue;
                 int a=side?16:16+i*(width+2), b=20+y;
                 int handX=side?Mathf.Clamp(a+(undead?7:0)-step*5+reach*7,4,28):a+i*reach;
                 int handY=b-(undead?5:8)+step*i*(undead?2:4)+reach*(back?6:side?5:-4);
@@ -334,7 +334,7 @@ namespace Game.UI
                 trim=Layer("CITY Module",2);
                 trim.transform.SetParent(tool.transform,false);
                 trim.sprite=CityActorArt.Solid;
-                trim.transform.localScale=new Vector3(.13f,.18f,1);
+                trim.transform.localScale=new Vector3(.115f,.055f,1);
                 trim.transform.localPosition=Vector3.left*.21f;
                 hands=new CityHandPose(Layer("Grip",1),Layer("Support",1),Layer("Sweep",1));
                 weapon.Struck+=Strike;
@@ -405,7 +405,7 @@ namespace Game.UI
                 prepare || (warn && jumper!=null)?-1:attack&&!dead?1:0;
             float roll=rolling?Mathf.Clamp01((PlayerDodgeController.Cooldown-dodge.CooldownRemaining)/PlayerDodgeController.Duration):0;
             face.sprite=rolling?CityFigure.Roll(Mathf.Min(6,(int)(roll*7)),direction):
-                CityFigure.Draw(district,direction,flying||recovery>=0||warn?0:step,pose,role);
+                CityFigure.Draw(district,direction,flying||recovery>=0||warn?0:step,pose,weapon!=null&&!dead?9:role);
             if(dust!=null)
             {
                 if(rolling && !wasRolling) {dustAt=t; dustPoint=pos+Vector2.down*.43f;}
@@ -439,6 +439,7 @@ namespace Game.UI
             local.z=Mathf.Clamp(pos.y*.001f,-.2f,.2f);
             face.transform.localPosition=local;
             shadow.enabled=face.enabled;
+            impact.sortingOrder=face.sortingOrder+3;
             impact.enabled=hit>.45f;
             impact.transform.localPosition=face.transform.localPosition-(Vector3)push*.35f;
             impact.transform.localScale=Vector3.one*(1.12f-hit*.65f);
@@ -459,14 +460,15 @@ namespace Game.UI
             tool.flipY=aim.x<0;
             tool.transform.localScale=Vector3.one*((weapon!=null && weapon.Icon is not ("Knife" or "Gun"))?.9f:.64f)*ArtScale;
             tool.transform.localPosition=offset+tool.transform.localRotation*Vector3.right*(attack && !knife ? .54f : .68f);
-            tool.sortingOrder=face.sortingOrder+(aim.y>.65f?-1:1);
+            tool.sortingOrder=face.sortingOrder+(aim.y>.65f?-2:1);
             hands?.Apply(weapon,tool,offset,dead||rolling,
                 dead?CityHandAction.Dead:rolling?CityHandAction.Dodging:CityHandAction.Blocked,t<movingUntil);
             if(trim!=null) trim.sortingOrder=tool.sortingOrder+1;
             if(tool.enabled && weapon!=null && weapon.Family!=CityFirearm.Bow && attack && !knife && actionUntil-t>.065f && hit==0)
             {
                 impact.enabled=true;
-                impact.transform.localPosition=tool.transform.localPosition+(Vector3)aim*.43f;
+                impact.sortingOrder=tool.sortingOrder+2;
+                impact.transform.localPosition=hands.Muzzle;
                 impact.transform.localScale=Vector3.one*.46f;
             }
         }

@@ -151,30 +151,58 @@ namespace Game.UI
                 {
                     case "Knife":
                     case "Katana":
-                        for(int x=1;x<6;x+=2)p.Line(x,10,1,2,trim);
-                        if(a)p.Frame(0,7,5,4,trim);
-                        if(b)p.Line(10,14,10,id=="Knife"?0:1,trim,2);
-                        break;
-                    case "Hammer":
-                        p.Box(16,6,2,11,trim);
-                        if(a)for(int x=13;x<22;x+=3)p.Box(x,0,2,3,steel);
-                        if(b)p.Frame(11,15,13,7,steel,ink,trim);
-                        break;
-                    case "Bow":
-                        p.Box(15,9,2,6,trim);
-                        for(int i=-1;i<=1;i+=2)
-                            if(a)p.Frame(5,10+i*9,5,4,trim);
-                            else if(b)p.Line(10,11+i*7,5,-4*i,trim,3);
-                        break;
-                    default:
-                        int y=id=="Gun"?16:13;
-                        p.Box(8,y,5,2,trim);
+                        bool longEdge=id=="Katana";
+                        for(int x=1;x<7;x+=2)p.Line(x,10,1,2,trim);
+                        p.Frame(6,5,4,13,0xa76536,ink,gold);
                         if(a)
                         {
-                            if(id=="Carbine")p.Frame(6,15,12,6,steel,ink,trim);
-                            else p.Frame(id=="Gun"?4:10,1,id=="Shotgun"?10:6,6,steel,ink,trim);
+                            // Fast recovery / longer combo window: swept knuckle guard.
+                            p.Line(1,8,6,-3,ink,3);p.Line(1,9,6,-3,trim);
+                            p.Line(10,14,9,longEdge?2:0,trim);
                         }
-                        if(b)p.Frame(13,y+1,id=="Gun"?6:9,5,steel,ink,trim);
+                        if(b)
+                        {
+                            for(int x=10;x<22;x++)
+                            {
+                                int h=longEdge?(x-10)/3:(22-x)/3;
+                                p.Box(x,13,1,3+h,ink);p.Box(x,13,1,2+h,steel);
+                                p.Box(x,14+h,1,1,white);
+                            }
+                            p.Line(10,12,10,longEdge?2:0,trim);
+                        }
+                        break;
+                    case "Hammer":
+                        p.Frame(10,6,6,11,0x775044,ink,gold);
+                        for(int x=1;x<=8;x+=3)p.Box(x,9,1,5,0x432637);
+                        if(a)for(int x=12;x<22;x+=4)p.Frame(x,0,4,6,steel,ink,trim);
+                        if(b){p.Frame(9,14,15,9,steel,ink,trim);p.Frame(11,1,13,6,0x474459,ink,white);}
+                        break;
+                    case "Bow":
+                        p.Frame(13,6,6,12,0x77412e,ink,trim);
+                        for(int i=-1;i<=1;i+=2)
+                            if(a)p.Frame(4,9+i*9,6,6,trim);
+                            else if(b)p.Line(10,11+i*7,5,-4*i,trim,4);
+                        break;
+                    default:
+                        bool pistol=id=="Gun",scope=id=="Carbine",pump=id=="Shotgun";
+                        int top=pistol?18:15;
+                        p.Frame(3,top-1,8,4,0x555c71,ink,steel);
+                        p.Frame(14,top-6,9,5,0x394251,ink,white);
+                        for(int i=14;i<22;i+=3)p.Box(i,top-5,1,3,trim);
+                        if(a && (scope||pistol))
+                        {
+                            p.Frame(5,top,12,5,0x414459,ink,trim);
+                            p.Frame(15,top-1,4,7,0x568b92,ink,white);
+                            p.Frame(19,top-7,5,8,steel,ink,white);
+                        }
+                        else if(a && pump)p.Frame(8,5,16,5,0x78443a,ink,trim);
+                        else if(a){p.Oval(13,5,6,5,ink);p.Oval(13,5,4,3,steel);p.Box(12,4,2,3,trim);}
+                        if(b)
+                        {
+                            p.Frame(0,6,6,10,0x835035,ink,trim);
+                            p.Frame(9,top,6,5,0x35384a,ink,trim);
+                            p.Frame(20,top-6,4,7,0x545365,ink,steel);
+                        }
                         break;
                 }
             }
