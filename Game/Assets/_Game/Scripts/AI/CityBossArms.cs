@@ -8,10 +8,11 @@ namespace Game.AI
         private readonly CityLimb[] arms=new CityLimb[2];
         private readonly SpriteRenderer[] fists=new SpriteRenderer[2], flashes=new SpriteRenderer[2];
         private float saluteUntil, muzzleTime=-10;
-        internal float ProductionScale=>district==0?1.2f:district==1?1.3f:1f;
+        internal float ProductionScale=>district==0?OfficerRig.PortraitScale:district==1?1.3f:1f;
 
         private void HideArms()
         {
+            officer?.Hide();
             for(int i=0;i<2;i++)
             {
                 arms[i]?.Hide();
@@ -115,34 +116,20 @@ namespace Game.AI
             }
         }
 
+        private OfficerRig officer;
+
         private void PoseOfficer(bool roll,int step)
         {
-            HideArms();
-            if(roll)
-            {
-                foreach(var gun in guns) if(gun!=null)gun.enabled=false;
-                return;
-            }
-            DrawGuns();
+            if(roll) { HideArms(); return; }
+            officer ??= new OfficerRig(portrait);
+            Vector2 direction = phase == Phase.Spin ? (Vector2)(Quaternion.Euler(0,0,SpinDegrees)*Vector3.right) :
+                phase == Phase.Windup ? aim : FacingHero();
+            bool reload = phase == Phase.PoliceReload;
+            officer.Draw(direction, phase is Phase.StreetBurst or Phase.Spin, step,
+                clock-muzzleTime, reload ? 1-(actionAt-clock)/CityBossTuning.PoliceReload : -1,
+                Mathf.Clamp01((saluteUntil-clock)/.46f));
             for(int i=0;i<2;i++)
-            {
-                var gun=guns[i];
-                int side=i==0?-1:1;
-                float kick=Mathf.Clamp01(1-(clock-muzzleTime)/(.105f+i*.022f));
-                bool reload=phase==Phase.PoliceReload;
-                float lift=reload?.35f*Mathf.Sin(7*(actionAt-clock)+i*2):0;
-                float call=i==1 && clock<saluteUntil?Mathf.Sin((saluteUntil-clock)*Mathf.PI/.46f):0;
-                var axis=gun.transform.right;
-                Vector3 center=portrait.transform.localPosition;
-                Vector3 anchor=center+new Vector3(side*.89f,-.25f+lift+.06f*step*side+call*.65f,0);
-                if(phase is Phase.StreetBurst or Phase.Spin)
-                    anchor=center*.51f+new Vector3(side*.15f,0,0)+gun.transform.up*(side*.63f);
-                gun.transform.localPosition=anchor+axis*((reload?.27f:.52f)-kick*.18f);
-                gun.transform.Rotate(0,0,(gun.flipY?-1:1)*(kick*19+call*70+lift*65));
-                gun.transform.localScale=Vector3.one*.97f;
-                Hold(i,gun.transform.localPosition-gun.transform.right*.24f-gun.transform.up*(gun.flipY?-.10f:.10f),.48f,1f,0x455679);
-                Flash(i,gun.transform.localPosition+gun.transform.right*.49f,.65f);
-            }
+                Flash(i,transform.InverseTransformPoint(officer.Hands[i].Muzzle),.65f);
         }
     }
 }

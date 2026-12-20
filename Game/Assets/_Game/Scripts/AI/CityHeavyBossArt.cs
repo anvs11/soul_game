@@ -37,6 +37,7 @@ namespace Game.AI
             Vector2 look=phase==Phase.Spin?(Vector2)(Quaternion.Euler(0,0,SpinDegrees)*Vector2.right):
                 phase is Phase.Windup or Phase.Roll?aim:Look;
             int face=look.y>.68f?2:look.y<-.68f?0:1;
+            if(district==0)face=OfficerRig.Face(look);
             bool roll=phase==Phase.Roll || phase==Phase.AcidRoll && clock>=actionAt;
             float rotation=phase==Phase.Roll?1-(actionAt-clock)/.65f:
                 (clock-actionAt)*CityBossTuning.PoliceSpeed*1.5f/CityBossTuning.PoliceRoll;
@@ -47,7 +48,7 @@ namespace Game.AI
             portrait.transform.localPosition=Vector3.up*(roll?0:.53f+bob-(phase==Phase.Windup?.15f:0));
             portrait.transform.localRotation=Quaternion.Euler(0,0,roll?(look.x<0?1:-1)*360*rotation:0);
             portrait.transform.localScale=roll?new Vector3(.92f,.74f,1):
-                district==0?new Vector3(.9f,1.14f,1):Vector3.one;
+                district==0?OfficerRig.BodyScale:Vector3.one;
             bool raised=phase is Phase.PoliceReload or Phase.Reload ||
                 (phase is Phase.IceVolley or Phase.FishVolley or Phase.Windup && actionAt-clock<.4f);
             if(district==3)
@@ -255,17 +256,29 @@ namespace Game.AI
                 p.Line(x,50,11,10,Rim,2);
                 p.Frame(x-16,52,7,7,Gold,Ink,0xffeb9f);
             }
+            else
+            {
+                p.Line(35,32,14,5,Deep,2);
+                p.Line(51,35,13,-4,Deep,2);
+                p.Frame(37,39,30,10,Deep,Ink,Rim);
+                for(int i=-1;i<=1;i++)p.Line(48+i*6,42,3,3,Gold,2);
+                p.Box(41,32,6,1,Rim);
+            }
             p.Frame(31,22,42,8,0x513739,Ink,0x957153);
+            p.Frame(32,20,8,9,Deep,Ink,Steel);
+            p.Frame(64,20,8,9,Deep,Ink,Steel);
+            p.Box(35,24,2,1,Gold);
+            p.Box(67,24,2,1,Gold);
             p.Frame(x-5,21,10,9,Gold,Ink,0xffdc83);
             p.Box(x-2,24,5,3,Deep);
             for(int i=-1;i<=1;i+=2)
             {
+                if(!roll)continue;
                 int arm=52+i*(face==1?24:29),y=reload?25:32+i*step*3;
                 Round(p,arm,51,13,14,Deep,Steel);
                 p.Line(arm-8,57,9,4,Rim,2);
                 p.Frame(arm-4,49,8,8,Gold,Deep);
                 p.Box(arm-2,51,4,4,Steel);
-                if(!roll)continue;
                 Round(p,arm,y+5,10,12,Shade,Skin);
                 p.Line(arm-6,y+6,8,5,Light,2);
                 p.Frame(arm-8,y-2,16,6,0x52383a);
@@ -281,6 +294,9 @@ namespace Game.AI
                 for(int j=0;j<4;j++)p.Box(a-6+4*j,h-4-j%2,3,2,0xf4d18e);
                 p.Line(a-5,h-8,7,-1,0x9e3f49,2);
                 p.Box(a-10,h+1,21,6,Ink);
+                p.Line(a-11,h-1,4,-1,Light);
+                p.Line(a-5,h-2,3,2,Shade,2);
+                p.Box(a-1,h-2,2,1,Skin);
                 for(int j=-1;j<=1;j+=2) p.Box(a+6*j-2,h+2,4,3,stage==3?0xff4a29:0xffdd52);
             }
             Round(p,x,h+12,20,9,Deep,Steel);
@@ -288,7 +304,10 @@ namespace Game.AI
             p.Frame(x-16,h+6,34,6,Deep,Ink,Gold);
             if(back)return;
             p.Oval(x+(face==1?6:1),h+6,16,3,Ink);
-            p.Frame(x-4+(face==1?7:0),h+9,9,8,Gold,Ink,0xffec9e);
+            int crest=x+(face==1?7:0);
+            p.Frame(crest-4,h+9,9,8,Gold,Ink,0xffec9e);
+            p.Box(crest-1,h+11,3,4,0xa65a34);
+            p.Box(crest-2,h+13,5,1,0xffdc89);
         }
     }
 }

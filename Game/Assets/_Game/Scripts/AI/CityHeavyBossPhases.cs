@@ -140,7 +140,7 @@ namespace Game.AI
 
         private void ShowHeldMelee()
         {
-            if (district == 0) { DrawGuns(); return; }
+            if (district == 0) return;
             heldMelee ??= CreateMarker(district == 1 ? "Замороженный марлин" : "Лопасть вертолёта", Color.white);
             heldMelee.sprite = district == 1 ? CityActorArt.Marlin : CityActorArt.Blade;
             heldMelee.sortingOrder = Skin.sortingOrder + 1;

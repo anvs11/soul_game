@@ -71,41 +71,33 @@ namespace Game.AI
             Switch(Phase.PoliceReload,CityBossTuning.PoliceReload);
         }
 
-        private void DrawGuns()
-        {
-            float angle = phase == Phase.Spin ? SpinDegrees : phase == Phase.Roll ? clock*720 :
-                Vector2.SignedAngle(Vector2.right,phase == Phase.PoliceReload ? Vector2.down : FacingHero());
-            DrawPair(angle,false);
-        }
-
         private void DrawHeavy()
         {
-            if (phase != Phase.Equip) DrawPair(Vector2.SignedAngle(Vector2.right,FacingHero()),true);
+            if (phase != Phase.Equip) DrawPair(Vector2.SignedAngle(Vector2.right,FacingHero()));
         }
 
-        private void DrawPair(float angle,bool heavy)
+        private void DrawPair(float angle)
         {
             var rotation = Quaternion.Euler(0,0,angle);
             for (int i=0;i<2;i++)
             {
                 var gun = guns[i] ??= CreateMarker("Экипировка",Color.white);
-                gun.sprite = heavy && Stage==2 ? CityActorArt.Get("motor",new Color32(133,155,177,255),
+                gun.sprite = Stage==2 ? CityActorArt.Get("motor",new Color32(133,155,177,255),
                     new[]{"..oooooo...........","oocwwwcoooooooooooo","occccffocccccccocoo","offffffoooooooooooo","offcfffoffffffffffo","oocccccoooooooooooo","..ooosso...........",".....oso..........."}) :
-                    heavy ? CityActorArt.Get("pod",new Color32(143,151,154,255),
-                    new[]{"..ooooooooooo..","oocwccccccffoo.","ocfffsfffooroo.","ocfffsfffoorooo","ocfffsfffooroo.","ooffffffffffffo","..oooooooooooo."}) :
-                    CityActorArt.Get("side",new Color32(169,184,199,255),new[]{"..o......o..","oooooooooooo","owwwwwwwwwco","occcffccccco","oooooo..oooo","ofo..o......","ofoo.o......","ooo........."});
+                    CityActorArt.Get("pod",new Color32(143,151,154,255),
+                    new[]{"..ooooooooooo..","oocwccccccffoo.","ocfffsfffooroo.","ocfffsfffoorooo","ocfffsfffooroo.","ooffffffffffffo","..oooooooooooo."});
                 gun.flipY=rotation.eulerAngles.z>90 && rotation.eulerAngles.z<270;
                 gun.sortingOrder = 5;
-                if(heavy && Stage==2 && i==1) { gun.enabled=false; continue; }
+                if(Stage==2 && i==1) { gun.enabled=false; continue; }
                 gun.transform.rotation = rotation;
-                float depth=!heavy && phase==Phase.PoliceReload?.31f:.65f;
-                ShowMarker(gun,Body.position+(Vector2)(rotation*new Vector2(depth,(i==0?-1:1)*(heavy && Stage==2?.21f:.63f))),
-                    Vector2.one*(heavy ? 1.45f : .78f),heavy && Stage==3 ? new Color(1,.7f,.42f) : Color.white);
+                ShowMarker(gun,Body.position+(Vector2)(rotation*new Vector2(.65f,(i==0?-1:1)*(Stage==2?.21f:.63f))),
+                    Vector2.one*1.45f,Stage==3 ? new Color(1,.7f,.42f) : Color.white);
             }
         }
 
         private void ClearPolice()
         {
+            officer?.Hide();
             foreach (var guard in guards)
                 if (guard != null) { guard.gameObject.SetActive(false); Destroy(guard.gameObject); }
             foreach (var gun in guns) if (gun != null) gun.enabled = false;
