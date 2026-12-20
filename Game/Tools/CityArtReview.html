@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CITY • Боевой просмотр</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151d;color:#eef1ed;font:16px/1.5 system-ui,sans-serif}
+body>header,main{max-width:1450px;padding:22px 4vw;margin:auto}header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+a{color:#8eded3;text-underline-offset:4px}nav,aside{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+h1,h2,p{margin:0 0 12px}h1{font-size:clamp(23px,3vw,42px);letter-spacing:-.04em}h2{font-size:20px;margin-top:30px}
+strong{color:#ffcb83;letter-spacing:.11em;font:700 14px monospace}small,p,figcaption,output{color:#afbdcc}
+nav{border-top:1px solid #394355;padding:16px 0}
+button,select{font:inherit;color:#fff;background:#222d3b;border:1px solid #445366;padding:9px 14px;cursor:pointer;border-radius:6px;max-width:100%}
+button:hover,select:hover{border-color:#ffcb83}button.on,#toggle{background:#ffcb83;color:#171c24;font-weight:650}button:disabled{opacity:.5}
+#panes{display:flex;gap:12px}figure{margin:0;flex:1;min-width:0}img{display:block;width:100%;image-rendering:pixelated;background:#192331}
+#panes img{height:min(55vh,40vw);object-fit:contain;background:#0b0e13}
+figcaption{padding:5px 0;font:14px/1.5 monospace}input{width:100%;accent-color:#ffc77b}aside{padding:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+#studio{grid-template-columns:repeat(8,1fr);gap:4px}#studio img{aspect-ratio:1}#studio figure{position:relative}
+#studio span{position:absolute;left:8px;top:3px;color:#edce9c;font-size:13px}
+#studio a:nth-child(8n+2),#studio a:nth-child(8n+3),#studio a:nth-child(8n+4){outline:1px solid #d59d57}
+audio{max-width:100%;height:34px}.sample{padding:10px;border:1px solid #354050;border-radius:5px}
+footer{padding:25px 0}details{margin-top:24px}summary{cursor:pointer;color:#ffcb83}
+@media(max-width:850px){#studio{grid-template-columns:repeat(4,1fr)}#panes{flex-direction:column}#panes img{height:auto;max-height:55vh}}
+</style></head>
+<body><header><strong>CITY　 /　 ART POLISH V3</strong><aside><a href="#poses">Хват</a><a href="#sound">Звук</a><a href="CITY_ART_POLISH_V3_REPORT.md">Отчёт</a></aside></header>
+<main><h1>Проверка боя и анимаций</h1>
+<p id="info"></p>
+<nav><select id="test" aria-label="Сценарий"></select><select id="clip" aria-label="Эпизод"></select><button id="compare">До и после</button></nav>
+<div id="panes"><figure id="prev" hidden><figcaption id="beforeLabel">До · V2</figcaption><a id="openOld"><img id="old" alt="Нет парного кадра"></a></figure>
+<figure><figcaption>Сейчас · V3</figcaption><a id="openNow"><img id="now" alt="Кадр из Unity"></a></figure></div>
+<input type="range" id="pos" min="0" value="0" aria-label="Номер кадра">
+<aside><button id="back" title="Предыдущий кадр">←</button><button id="toggle">Пуск</button><button id="next" title="Следующий кадр">→</button>
+<select id="speed" aria-label="Скорость"><option value="1">1×</option><option value=".5">0,5×</option></select><output id="caption"></output></aside>
+<small>Пробел запускает или останавливает эпизод. Стрелки переключают кадры. Нажмите на изображение, чтобы открыть оригинал. Записи Unity идут по игровому времени. В статических подборках кадры меняются вручную или слайд-шоу. Звуки вынесены отдельно.</small>
+<h2 id="poses">Полицейский · восемь направлений</h2>
+<p>Сверху прежняя версия, снизу новая. Выделены оба поворота и вид со спины. На диагностических кадрах плечо отмечено оранжевым, локоть голубым, запястье розовым, рукоять зелёным.</p>
+<aside><select id="state"><option value="aim">Прицел</option><option value="shot">Отдача</option><option value="idle">Покой</option><option value="reload">Перезарядка</option></select>
+<select id="zoom"><option value="-4x">4×</option><option value="">1×</option><option value="-points-4x">Точки 4×</option><option value="-points-1x">Точки 1×</option></select>
+<a href="after/contact.csv">64 контакта</a></aside>
+<div id="studio" class="grid"></div>
+<h2>Эволюция образа</h2><p>Общий боковой ракурс, эскиз и перенос в Unity. Кадры из боя и студии имеют разный масштаб.</p>
+<div class="grid" id="history"></div>
+<details open><summary>Арсенал · девять семейств, четыре варианта</summary><div id="gear" class="grid"></div></details>
+<details id="sound"><summary>Звуковая библиотека · WAV</summary><div class="grid" id="samples"></div></details>
+<footer><aside><a href="EditMode.xml">EditMode</a><a href="PlayMode.xml">PlayMode</a><a href="build-report.json">Web</a><a href="revision.json">Ревизия</a><a href="sound/cache.txt">Кэш</a><a href="CITY_ART_POLISH_V3.md">ExecPlan</a></aside></footer>
+</main><script>
+const data=DATA_HERE, el=id=>document.getElementById(id);
+const weapon=['Нож','Катана','Кувалда','Пистолет','ПП','Карабин','Автомат','Дробовик','Лук'];
+const names={CityArt_Rear_0:'Полицейский • задние ракурсы',CityArt_Police:'Полицейский',CityArt_Frost:'Ледяной мясник',CityArt_Giant:'Гигант',CityArt_Recluse:'Иловый затворник',CityArt_Districts:'Районные противники',CityArt_Silhouettes:'Силуэты и групповой бой',CityArt_Hands:'Анимации оружия',CityEvolution_Equipment:'Evolution',CityArt_MiniBossReview:'Мини-боссы',CityArt_EliteLive_0:'Гранатомётчик',CityArt_EliteLive_1:'Щитоносец',CityArt_EliteLive_2:'Медсестра',CityArt_Rear_1:'Мясник • задние ракурсы',CityArt_Rear_2:'Гигант • задние ракурсы'};
+function label(t){return names[t]||(t.startsWith('CityPolish_Giant')?'Крыша • бой':t.startsWith('CityPolish_Roof')?'Крыша • прибытие':t)}
+el('info').textContent=data.title+'   /   '+data.rev.slice(0,9)+'   /   '+data.frames.length+' кадров Unity';
+let group=[],i=0,raf=0,start=0,compare=false;
+const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let preload=new Map();
+function warm(){const keep=new Map();for(let j=i+1;j<Math.min(group.length,i+9);j++){
+ const src=group[j].src;let im=preload.get(src);if(!im){im=new Image();im.src=src}keep.set(src,im)}preload=keep;}
+function moving(g){return g.length>1&&g.every(f=>f.live)&&g[g.length-1].ms>g[0].ms}
+function isClip(t,c){return moving(data.frames.filter(f=>f.t===t&&f.c===c))}
+const tests=[...new Set(data.frames.map(f=>f.t))];
+for(const t of tests)el('test').add(new Option(label(t),t));
+function draw(){
+ const f=group[i];el('pos').value=i;warm();
+ el('now').src=el('openNow').href=f.src;
+ el('prev').hidden=!compare;
+ el('compare').classList.toggle('on',compare);
+ if(f.old)el('old').src=el('openOld').href=f.old;
+ else {el('old').removeAttribute('src');el('openOld').removeAttribute('href')}
+ el('caption').textContent=f.name+'   ·   '+(i+1)+' / '+group.length+(f.live?'   ·   '+((f.ms-group[0].ms)/1000).toFixed(2)+' с':'   ·   подборка');
+}
+function pause(){cancelAnimationFrame(raf);raf=0;el('toggle').textContent='Пуск'}
+function step(d){pause();i=(i+d+group.length)%group.length;draw()}
+function tick(now){
+ const elapsed=(now-start)*Number(el('speed').value);
+ const at=j=>group[j].live?group[j].ms-group[0].ms:j*700;
+ const previous=i;
+ while(i+1<group.length && at(i+1)<=elapsed)i++;
+ if(previous!==i)draw();
+ if(i+1===group.length){if(!moving(group)){pause();return} const hold=Math.max(16,at(i)-at(i-1));if(elapsed>=at(i)+hold){i=0;start=now;draw()}}
+ raf=requestAnimationFrame(tick);
+}
+function play(){
+ if(raf)return pause();
+ if(i+1===group.length)step(-i);
+ start=performance.now()-(group[i].live?group[i].ms-group[0].ms:i*700)/Number(el('speed').value);
+ el('toggle').textContent='Пауза';raf=requestAnimationFrame(tick);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+el('speed').onchange=()=>{if(raf){pause();play()}};
+el('test').onchange=()=>{
+ const t=el('test').value;
+ el('clip').replaceChildren();
+ const choices=[...new Set(data.frames.filter(f=>f.t===t).map(f=>f.c))];
+ for(const c of choices.sort((a,b)=>Number(isClip(t,b))-Number(isClip(t,a)))){
+ const title=t==='CityArt_Hands'?weapon[Number(c.split('-')[1])]||c:c;
+ el('clip').add(new Option((isClip(t,c)?'▶ Запись боя: ':'▦ Кадры: ')+title,c))}
+ el('clip').onchange()
+};
+el('clip').onchange=()=>{
+ group=data.frames.filter(f=>f.t===el('test').value&&f.c===el('clip').value);
+ el('pos').max=group.length-1;i=0;compare=compare&&group.some(f=>f.old);el('compare').disabled=!group.some(f=>f.old);step(0);if(moving(group)&&!reduce)play()
+};
+el('toggle').onclick=play;el('pos').oninput=e=>{i=Number(e.target.value);step(0)};
+el('back').onclick=()=>step(-1);el('next').onclick=()=>step(1);
+el('compare').onclick=()=>{compare=!compare;draw()};
+document.onkeydown=e=>{
+ if(/SELECT|INPUT|BUTTON|AUDIO/.test(e.target.tagName))return;
+ if(['ArrowRight','ArrowLeft','Space'].includes(e.code)){e.preventDefault();e.code==='Space'?play():step(e.code==='ArrowRight'?1:-1)}
+};
+el('test').value=tests.includes('CityArt_Frost')?'CityArt_Frost':tests[0];el('test').onchange();
+function tile(src,title,overlay=false){
+ const a=document.createElement('a');a.href=src;
+ a.innerHTML='<figure><img loading="lazy" alt="" src="'+src+'">'+(overlay?'<span>'+title+'</span>':'<figcaption>'+title+'</figcaption>')+'</figure>';return a
+}
+function poses(){
+ el('studio').replaceChildren();
+ for(const side of ['before','after'])for(let k=0;k<8;k++)
+ el('studio').append(tile(side+'/'+el('state').value+'-'+k+el('zoom').value+'.png','→↗↑↖←↙↓↘'[k],true));
+}
+el('state').onchange=el('zoom').onchange=poses;poses();
+for(const [k,title] of ['V2','4d75c51','Эскиз','Unity • V3'].entries())el('history').append(tile('history/'+k+'.png',title));
+for(let j=0;j<9;j++)for(const tier of ['I','II','A','B']){
+ const f=data.frames.find(f=>f.t==='CityEvolution_Equipment'&&f.name==='tier-'+j+'-'+tier);
+ if(f)el('gear').append(tile(f.src,weapon[j]+' · '+tier))
+}
+for(const file of data.audio){
+ const box=document.createElement('div');box.className='sample';
+ box.innerHTML='<div>'+file.replace('.wav','')+'</div><audio controls preload="none" src="sound/'+file+'"></audio>';el('samples').append(box)
+}
+</script></body></html>

@@ -11,7 +11,7 @@ function Get-CityFrames([string]$Source){
         $metadata=[IO.Path]::ChangeExtension($item.FullName,'.json')
         if(!(Test-Path $metadata)){throw "No metadata $metadata"}
         $data=Get-Content $metadata -Encoding utf8 -Raw | ConvertFrom-Json
-        [pscustomobject]@{name=$item.BaseName;src='../'+$item.FullName.Substring($root.Length+1).Replace('\','/');time=$data.unscaledTime;clip=$data.scenario}
+        [pscustomobject]@{name=$item.BaseName;src='../'+$item.FullName.Substring($root.Length+1).Replace('\','/');time=$data.frameTime;clip=$data.scenario}
     }
 }
 $previous=@{}
