@@ -104,10 +104,10 @@ namespace Game.UI
             return dust[id]=p.Unit("CITY Dust "+id);
         }
 
-        internal static Sprite Draw(int district,int direction,int step,int reach=0,int role=0)
+        internal static Sprite Draw(int district,int direction,int step,int reach=0,int role=0,bool separateArms=false)
         {
             int face=Mathf.Abs(direction);
-            var key=(district,face,step,reach,role);
+            var key=(district,face,step,reach,separateArms?role+100:role);
             if(Frames.TryGetValue(key,out var frame) && frame!=null) return frame;
             var p=new CityPixels(32,48);
             const int ink=0x171724;
@@ -116,10 +116,27 @@ namespace Game.UI
             int skin=undead?0x8cb383:0xf2bc76, shade=undead?0x547669:0xba6746;
             bool heavy=role==2, airborne=heavy&&reach==3;
             int x=16+(undead?(side?3:-1):0), y=step==0?0:1;
+            if(separateArms)
+            {
+                x+=side?(role switch {3=>2,5=>1,6=>-3,8=>2,_=>0}):0;
+                y+=role switch {3=>-1,4=>1,5=>1,6=>2,7=>-2,8=>-4,_=>0};
+            }
             if(heavy) y+=airborne?3:reach==-2?-5:reach==-1?-3:0;
             for(int i=-1;i<=1;i+=2)
             {
                 int foot=16+i*(side?2+step*6:5), lift=Mathf.Max(0,step*i)*(undead&&i<0?1:5);
+                if(separateArms)
+                {
+                    int span=role switch {3=>6,4=>8,5=>4,6=>3,7=>9,_=>5};
+                    int stride=role switch {3=>5,4=>2,5=>6,6=>3,7=>2,_=>4};
+                    foot=16+i*(span+(side?stride*step:0))+(role==8?-2:0);
+                    int boot=role is 4 or 7?5:3;
+                    lift=step*i>0?role switch {3=>6,5=>5,6=>3,_=>2}:0;
+                    p.Line(foot-boot+1,lift+2,16+i*(span-1)-foot,12+y-lift,ink,boot*2);
+                    p.Line(foot-boot+2,lift+3,16+i*(span-1)-foot,11+y-lift,0x353547,boot*2-2);
+                    p.Frame(foot-boot,lift+1,boot*2+2,6,0x514041,ink,0x986047);
+                    continue;
+                }
                 if(heavy)
                 {
                     if(airborne){ lift=7; foot-=side?3:0; }
@@ -130,6 +147,7 @@ namespace Game.UI
                 p.Box(foot-3,lift+2,6,3,0x59423c);
             }
             int width=heavy?(side?10:11):(side?7:undead?8:9);
+            if(separateArms)width=role switch {3=>8,4=>12,5=>5,6=>7,7=>11,_=>9};
             p.Frame(16-width,9+y,width*2+1,18,coat,ink,0x8ec0ac);
             p.Box(17-width,10+y,3,15,0x284452);
             p.Box(16-width,10+y,width*2,3,0x442f36);
@@ -140,6 +158,22 @@ namespace Game.UI
                 p.Box(15,13+y,2,9,0xc0ad76);
             }
             int neck=y+(undead?-3+step:0)-(heavy?3:0);
+            if(separateArms)
+            {
+                neck+=role switch {3=>-2,4=>1,5=>-2,6=>2,7=>-1,_=>-3};
+                if(role==4)
+                {
+                    p.Oval(16,21+y,14,9,ink);
+                    p.Oval(16,21+y,13,8,0x94413e);
+                }
+                if(role==5)p.Line(9,24,7,5,0x355978,4);
+                if(role==8)
+                {
+                    p.Oval(8,19,8,9,ink);
+                    p.Oval(8,19,7,8,0x834951);
+                    p.Line(2,20,8,3,0xcd9254,2);
+                }
+            }
             p.Frame(x-8,20+neck,17,6,undead?0x732f39:0x985139);
             p.Box(x-6,24+neck,13,1,0xe68c4e);
             p.Oval(x,32+neck,10,10,ink);
@@ -246,7 +280,7 @@ namespace Game.UI
             }
             for(int i=-1;i<=1;i+=2)
             {
-                if(role==9 || (side&&i<0)) continue;
+                if(separateArms || role==9 || (side&&i<0)) continue;
                 int a=side?16:16+i*(width+2), b=20+y;
                 int handX=side?Mathf.Clamp(a+(undead?7:0)-step*5+reach*7,4,28):a+i*reach;
                 int handY=b-(undead?5:8)+step*i*(undead?2:4)+reach*(back?6:side?5:-4);

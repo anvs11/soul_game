@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Game.Actors;
 using Game.Combat;
 using Game.Encounters;
+using Game.UI;
 using UnityEngine;
 
 namespace Game.AI
@@ -58,7 +59,9 @@ namespace Game.AI
         private SpriteRenderer figure;
         private int artRole;
         private Vector2 lastPosition;
-        private float pace;
+        private float pace, effort;
+        private readonly CityLimb[] limbs=new CityLimb[2];
+        private readonly SpriteRenderer[] palms=new SpriteRenderer[2];
         // POLISH-05: presentation-only personality; never read by combat logic.
         private CityEnemyPersonality personality;
         private float visualClock;
@@ -93,10 +96,20 @@ namespace Game.AI
         private void LateUpdate()
         {
             figure.enabled=Skin.enabled && !IsDead;
-            if(!figure.enabled || Time.timeScale==0) return;
+            if(!figure.enabled)
+            {
+                prop.enabled=false;
+                for(int i=0;i<2;i++)
+                {
+                    limbs[i]?.Hide();
+                    if(palms[i]!=null)palms[i].enabled=false;
+                }
+                return;
+            }
+            if(Time.timeScale==0)return;
             float distance=Vector2.Distance(transform.position,lastPosition);
             lastPosition=transform.position;
-            pace+=distance*6;
+            pace+=distance*(artRole switch {3=>7,4=>4,5=>5,6=>8,7=>4.5f,_=>9});
             int step=distance>.001f?Mathf.RoundToInt(Mathf.Sin(pace)):0;
             Vector2 look=state is State.Approach or State.Recover?Look:aim;
             int face=look.y>.68f?2:look.y<-.68f?0:1;
@@ -105,12 +118,65 @@ namespace Game.AI
             visualClock+=Time.deltaTime;
             bool acting=state is State.Attack or State.Dash;
             float bob=personality.Bob(visualClock);
+            effort=Mathf.MoveTowards(effort,acting?1:0,Time.deltaTime*(acting?11:5));
             float lean=personality.LeanRoll(look.x,acting);
-            figure.sprite=Game.UI.CityFigure.Draw((artRole-1)/2,face,step,reach,artRole);
+            if(artRole==3)lean=Mathf.Lerp(personality.LeanRoll(look.x,false),personality.LeanRoll(look.x,true),effort);
+            if(artRole==6)lean*=.34f;
+            figure.sprite=Game.UI.CityFigure.Draw((artRole-1)/2,face,step,reach,artRole,true);
             figure.transform.localPosition=Vector3.up*(reach<0?.16f:.27f)+Vector3.up*bob;
             figure.transform.localRotation=Quaternion.Euler(0,0,lean-look.x*reach*12);
             figure.transform.localScale=Vector3.one*personality.FigureScale;
             figure.color=Skin.color;
+            PoseHands(look,reach,step);
+        }
+
+        private void PoseHands(Vector2 look,int reach,int step)
+        {
+            bool two=artRole is 3 or 5 or 7;
+            bool back=look.y>.68f;
+            prop.sortingOrder=figure.sortingOrder+(back?-2:2);
+            prop.flipY=look.x<0;
+            float size=artRole switch {3=>.24f,4=>.39f,5=>.19f,6=>.21f,7=>.34f,_=>.228f};
+            int coat=artRole switch {3=>0xbc4432,4=>0xb49b88,5=>0x295a6f,6=>0x6991a2,7=>0xc38534,_=>0x794363};
+            int skin=artRole==5?0xe8a537:artRole==7?0x685143:0x8db07b;
+            for(int i=0;i<2;i++)
+            {
+                float side=i==0?-1:1;
+                var limb=limbs[i]??=new CityLimb(figure,coat,skin);
+                var palm=palms[i]??=CityLimb.Part(figure,"District fingers",skin);
+                Vector2 shoulder=transform.InverseTransformPoint(figure.transform.TransformPoint(
+                    new Vector3(side*(artRole is 4 or 7?.32f:artRole==5?.13f:.21f),-.04f)));
+                bool hold=prop.enabled && (i==0 || two);
+                Vector2 wrist;
+                if(hold)
+                {
+                    Vector2 grip=artRole switch
+                    {
+                        3=>new Vector2(-.40f+.065f*side,.305f),
+                        4=>new Vector2(-.31f,-.04f),
+                        5=>new Vector2(-.12f+side*.17f,.035f),
+                        6=>new Vector2(-.23f,-.13f),
+                        7=>new Vector2(.27f*side,-.17f),
+                        _=>new Vector2(.04f,-.02f)
+                    };
+                    if(prop.flipY)grip.y=-grip.y;
+                    wrist=transform.InverseTransformPoint(prop.transform.TransformPoint(grip));
+                }
+                else
+                {
+                    float twitch=artRole==8?.09f*Mathf.Sin(visualClock*16):0;
+                    wrist=shoulder+new Vector2(side*.088f+step*.055f,-.34f+twitch)
+                        +look*(reach==1?.44f:.08f);
+                }
+                limb.Pose(shoulder,wrist,new Vector2(side*.21f,-.35f),size,prop.sortingOrder-1);
+                palm.enabled=true;
+                palm.sortingOrder=prop.sortingOrder+1;
+                palm.sprite=CityLimb.Piece(2,skin);
+                palm.flipY=prop.flipY;
+                palm.transform.localPosition=wrist;
+                palm.transform.localRotation=hold?prop.transform.localRotation:Quaternion.identity;
+                palm.transform.localScale=Vector3.one*size*(artRole==3?.76f:1);
+            }
         }
 
         private void AnimateItem(float dt)
