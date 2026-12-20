@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Game.Actors;
+using Game.UI;
 using Game.Combat;
 using UnityEngine;
 
@@ -121,6 +122,17 @@ namespace Game.AI
             }
         }
 
+        private void PresentWarning()
+        {
+            if(cue==null || !cue.enabled || phase is not (Phase.Windup or Phase.Crows))return;
+            bool line=phase==Phase.Crows || district==0 || district==1 && strikes==2;
+            float duration=phase==Phase.Crows?1.65f:district==0?.7f:district==2?.85f:.45f;
+            float progress=Mathf.Clamp01(1-(actionAt-clock)/duration);
+            cue.sprite=CityCombatInk.Frame(line?CityMark.Lane:district==2?CityMark.Arc:CityMark.Disc,
+                line?(int)(clock*12):Mathf.Min(3,(int)(progress*4)));
+            cue.color=Color.Lerp(new Color(1,.54f,.22f,.53f),new Color(1,.24f,.13f,.91f),progress);
+        }
+
         private void PrepareAttack()
         {
             aim = FacingHero();
@@ -158,6 +170,7 @@ namespace Game.AI
         private void ResolveWindup()
         {
             cue.enabled = false;
+            Sound(district==0?CityCue.Roll:district==1?CityCue.Ice:CityCue.Blade);
             if (district == 0)
             {
                 contacted = false;
@@ -214,7 +227,11 @@ namespace Game.AI
             bool active = clock >= frostAt && clock < frostAt + 2;
             frost.enabled = active;
             HeroMotor.FrostSpeed = active && HeroWithin(Body.position, CityBossTuning.FrostRadius) ? CityBossTuning.Frost : 1;
-            if (active) PaintCircle(frost, Body.position, CityBossTuning.FrostRadius, new Color(.30f,.75f,1f,.30f));
+            if (active)
+            {
+                frost.sprite=CityCombatInk.Frame(CityMark.Ice,(int)(clock*6));
+                PaintCircle(frost, Body.position, CityBossTuning.FrostRadius,new Color(.42f,.84f,1,.65f));
+            }
         }
 
         private void FishVolley()
@@ -286,6 +303,7 @@ namespace Game.AI
         private void Rockets()
         {
             if (clock < actionAt) return;
+            Sound(CityCue.Launch);
             Vector2 side = Vector2.Perpendicular(FacingHero()) * (sequence % 2 == 0 ? -.38f : .38f);
             RocketCount++;
             muzzleTime=clock;
@@ -307,6 +325,8 @@ namespace Game.AI
             ShowCrowsAtWire();
             contacted = false;
             Warn(HeroPosition, 2);
+            // The flock warning wins the reserved voice over the generic giant cue.
+            Sound(CityCue.Flock);
             cue.sprite = CityActorArt.Solid;
             cue.transform.rotation = Quaternion.Euler(0,0,Vector2.SignedAngle(Vector2.right,aim));
             ShowMarker(cue,crowOrigin+aim*13.5f,new Vector2(27,5.44f),new Color(.97f,.61f,.22f,.24f));
@@ -355,6 +375,7 @@ namespace Game.AI
             Vector2 delta = target - Body.position;
             Vector2 landing = acid ? target : Body.position + delta.normalized * WallDistance(Body.position, delta.normalized, delta.magnitude, .15f);
             var marker = CreateArenaMarker(acid ? "Кислота" : poison ? "Тухлая рыба" : "Ракетный удар", true);
+            marker.sprite=CityCombatInk.Frame(CityMark.Incoming,0);
             PaintCircle(marker, landing, radius, new Color(1f,.67f,.2f,.34f));
             var payload = CreateArenaMarker(acid ? "Сгусток" : poison ? "Рыба в полёте" : "Ракета в полёте", false);
             payload.sprite = poison ? CityActorArt.Marlin : acid ? CityActorArt.Sweep(false) :
@@ -389,6 +410,8 @@ namespace Game.AI
                 if (clock < effect.Delay)
                 {
                     float progress = Mathf.InverseLerp(effect.Start, effect.Delay, clock);
+                    effect.Marker.sprite=CityCombatInk.Frame(CityMark.Incoming,(int)(progress*4));
+                    effect.Marker.color=new Color(1,.41f,.12f,.58f+.4f*progress);
                     Vector2 tangent=effect.Center-effect.Origin+Vector2.up*(5-10*progress);
                     effect.Payload.transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(tangent.y,tangent.x)*Mathf.Rad2Deg);
                     ShowMarker(effect.Payload, Vector2.Lerp(effect.Origin, effect.Center, progress) + Vector2.up * (5*progress*(1-progress)),
@@ -397,10 +420,15 @@ namespace Game.AI
                 }
                 if (effect.Payload != null)
                 {
+                    Sound(effect.Acid?CityCue.Splash:effect.Poison?CityCue.Bait:CityCue.Blast);
                     Destroy(effect.Payload.gameObject);
                     effect.Payload = null;
                 }
-                effect.Marker.color = effect.Acid ? new Color(.34f,.90f,.14f,.5f) : effect.Poison ? BatchTint(effect.Batch,.48f) : new Color(.96f,.32f,.11f,.48f);
+                effect.Marker.sprite=CityCombatInk.Frame(effect.Acid?CityMark.Acid:effect.Poison?CityMark.Fish:CityMark.Fire,
+                    (int)((clock-effect.Delay)*8));
+                float intensity=Mathf.Lerp(.48f,.84f,Mathf.Clamp01((effect.Delay+effect.Lifetime-clock)*4));
+                effect.Marker.color = effect.Acid ? new Color(.65f,.96f,.18f,intensity) :
+                    effect.Poison ? BatchTint(effect.Batch,intensity) : new Color(1,.63f,.22f,intensity);
                 effect.BaseColor = effect.Marker.color;
                 effect.BaseScale = effect.Marker.transform.localScale.x;
                 if (HeroWithin(effect.Center, effect.Radius))
@@ -435,11 +463,23 @@ namespace Game.AI
             var request = new ProjectileSpawnRequest(Body.position, heading, speed, 2.6f, .15f,
                 World | (1 << HeroMotor.gameObject.layer), ActorId, CombatFaction.Enemy, new DamagePacket(ActorId, damage),
                 barrelLength:district==2?1.55f:0);
-            if(pool.TrySpawn(in request) && district==2)muzzleTime=clock;
+            if(pool.TrySpawn(in request) && district==2)
+            {
+                muzzleTime=clock;
+                Sound(CityCue.Rotary);
+            }
         }
 
         private Vector2 FacingHero() => ToHero.sqrMagnitude > .0001f ? ToHero.normalized : Vector2.down;
         private void Switch(Phase next, float delay = 0) { phase = next; actionAt = clock + delay; }
+
+        private CityFeedback feedback;
+        private void Sound(CityCue cue)
+        {
+            if(Application.isBatchMode)return;
+            if(feedback==null)feedback=GetComponentInParent<CityFeedback>();
+            feedback?.Play(cue);
+        }
 
         private void Warn(Vector2 position, float radius)
         {

@@ -226,6 +226,7 @@ namespace Game.AI
                     break;
                 case Phase.Ring:
                     float radius = (clock-actionAt+3.5f)*10;
+                    cue.sprite=Game.UI.CityCombatInk.Frame(Game.UI.CityMark.Shock,0);
                     PaintCircle(cue,Body.position,radius,new Color(.85f,1,.36f,.88f));
                     if (!contacted && Mathf.Abs(ToHero.magnitude-radius)<.55f)
                     {

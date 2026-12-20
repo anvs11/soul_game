@@ -13,6 +13,12 @@ namespace Game.UI
             pixels=new Color32[w*h];
         }
         internal static Color32 Tint(int rgb) => new((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
+        internal void Dot(int x,int y,int rgb,byte alpha)
+        {
+            var c=Tint(rgb);
+            c.a=alpha;
+            pixels[y*w+x]=c;
+        }
         internal void Box(int x,int y,int width,int height,int rgb)
         {
             var c=Tint(rgb);

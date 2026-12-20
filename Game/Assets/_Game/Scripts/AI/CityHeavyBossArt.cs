@@ -37,6 +37,7 @@ namespace Game.AI
             lastFoot=foot;
             if(Time.timeScale==0 && portrait.sprite!=null) return;
             renderedPhase=phase;
+            PresentWarning();
             stride+=travel*4;
             int step=travel>.001f ? Mathf.RoundToInt(Mathf.Sin(stride)) : 0;
             Vector2 look=phase==Phase.Spin?(Vector2)(Quaternion.Euler(0,0,SpinDegrees)*Vector2.right):

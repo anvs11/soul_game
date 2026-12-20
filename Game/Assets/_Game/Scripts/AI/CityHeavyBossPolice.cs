@@ -62,6 +62,7 @@ namespace Game.AI
                     ActorId,CombatFaction.Enemy,new DamagePacket(ActorId,15,protectionSecondsOverride:.1f));
                 if(pool.TrySpawn(in shot))
                 {
+                    Sound(Game.UI.CityCue.Pair);
                     int arm=Mathf.Abs(heading.y)>.707f?(heading.y>0?1-i:i):(heading.x>=0?i:1-i);
                     policeShots[arm]=new OfficerRig.Shot { At=clock, Direction=direction, Fired=true };
                 }
@@ -73,6 +74,7 @@ namespace Game.AI
         private void ReloadPolice()
         {
             transitionAt = clock + CityBossTuning.TransitionGap;
+            Sound(Game.UI.CityCue.Reload);
             Switch(Phase.PoliceReload,CityBossTuning.PoliceReload);
         }
 

@@ -9,14 +9,19 @@ using UnityEngine.UI;
 
 namespace Game.UI
 {
-    internal enum CityCue { Hit, Hurt, Empty, Reload, Pickup, Warning, Victory, Evacuation, Siren, Ice, Flock, Sludge, Twang, Scatter, Rifle, Sidearm, Burst, Carbine, Slice, Steel, Thud }
+    internal enum CityCue { Hit, Hurt, Empty, Reload, Pickup, Warning, Victory, Evacuation, Siren, Ice, Flock, Sludge, Twang, Scatter, Rifle, Sidearm, Burst, Carbine, Slice, Steel, Thud,
+        Pair, Rotary, Launch, Blast, Blade, Bait, Splash, Roll, Bandage, Shield, Grenade }
 
     internal sealed class CityFeedback : MonoBehaviour
     {
         private const int SampleRate = 22050;
-        private static readonly AudioClip[] Clips = new AudioClip[(int)CityCue.Thud+1];
+        private static readonly AudioClip[] Clips = new AudioClip[(int)CityCue.Grenade+1];
         private readonly double[] nextCue = new double[Clips.Length];
-        private AudioSource source;
+        // Warning and player feedback have reserved voices even during a flood.
+        private readonly AudioSource[] channels=new AudioSource[9];
+        private int voice, variation, hitSlot;
+        private readonly SpriteRenderer[] sparks=new SpriteRenderer[12];
+        private readonly float[] impactAt=new float[12];
         private PlayerCombatFacade hero;
         private ActorMotor2D motor;
         private WeaponController weapon;
@@ -72,31 +77,62 @@ namespace Game.UI
         private void OnHit(DamageReceiver target)
         {
             if (target.gameObject.scene != gameObject.scene) return;
-            Play(target.gameObject == hero.gameObject ? CityCue.Hurt : CityCue.Hit, .12);
+            bool player=target.gameObject==hero.gameObject;
+            Play(player ? CityCue.Hurt : CityCue.Hit,.12);
+            int i=hitSlot++%sparks.Length;
+            if(sparks[i]==null)
+            {
+                sparks[i]=new GameObject("CITY impact").AddComponent<SpriteRenderer>();
+                sparks[i].transform.SetParent(transform,false);
+                sparks[i].sortingOrder=9;
+            }
+            var spark=sparks[i];
+            impactAt[i]=Time.time;
+            spark.enabled=true;
+            spark.sprite=CityCombatInk.Frame(CityMark.Impact,0);
+            spark.color=player?new Color(1,.34f,.22f):Color.white;
+            spark.transform.position=target.transform.position+Vector3.up*.14f;
+            spark.transform.rotation=Quaternion.Euler(0,0,i*41);
+            spark.transform.localScale=Vector3.one*(player?.93f:.7f);
         }
 
         private void OnWarning(EliteEnemy elite)
         {
             if (elite.gameObject.scene != gameObject.scene) return;
-            Play(elite is CityHeavyBoss boss ? (CityCue)((int)CityCue.Siren+boss.District) : CityCue.Warning,.28);
+            Play(elite switch
+            {
+                CityHeavyBoss boss when boss.District==2=>CityCue.Blade,
+                CityHeavyBoss boss=>(CityCue)((int)CityCue.Siren+boss.District),
+                ShieldShotgun=>CityCue.Shield, TeleportNurse=>CityCue.Bandage,
+                SlimeGrenadier=>CityCue.Grenade,_=>CityCue.Warning
+            },.28);
         }
 
         internal void Play(CityCue cue, double spacing = .10)
         {
             if (Application.isBatchMode) return;
+            if(cue==CityCue.Blade && Time.unscaledTimeAsDouble<nextCue[(int)CityCue.Flock])return;
             int index = (int)cue;
             double now = Time.unscaledTimeAsDouble;
             if (now < nextCue[index]) return;
             nextCue[index] = now + spacing;
-            if (source == null)
+            bool alert=cue is CityCue.Warning or CityCue.Flock or CityCue.Siren or CityCue.Sludge or CityCue.Ice
+                or CityCue.Grenade or CityCue.Shield or CityCue.Bandage or CityCue.Blade;
+            int slot=alert?0:cue==CityCue.Hurt?1:cue is CityCue.Empty or CityCue.Reload or CityCue.Pickup?2:
+                3+(voice++%6);
+            var source=channels[slot];
+            if(source==null)
             {
-                source = gameObject.AddComponent<AudioSource>();
-                source.playOnAwake = false;
-                source.spatialBlend = 0;
-                source.volume = .50f;
+                source=channels[slot]=gameObject.AddComponent<AudioSource>();
+                source.playOnAwake=false;
+                source.spatialBlend=0;
+                source.priority=slot<3?40:140;
             }
-            if (Clips[index] == null) Clips[index] = CreateCue(cue);
-            source.PlayOneShot(Clips[index],cue==CityCue.Hit?.38f:cue>=CityCue.Twang?.58f:1f);
+            if(Clips[index]==null)Clips[index]=CreateCue(cue);
+            source.clip=Clips[index];
+            source.volume=alert?.53f:cue==CityCue.Hit?.17f:slot<3?.46f:.28f;
+            source.pitch=alert?1:1+((variation++%5)-2)*.018f;
+            source.Play();
         }
 
         internal void ShowResult(RunOutcome outcome, RectTransform canvas)
@@ -117,16 +153,35 @@ namespace Game.UI
 
         private void Update()
         {
+            for(int i=0;i<sparks.Length;i++)
+            {
+                var spark=sparks[i];
+                if(spark==null || !spark.enabled)continue;
+                int frame=(int)((Time.time-impactAt[i])*32);
+                if(frame>=4)spark.enabled=false;
+                else spark.sprite=CityCombatInk.Frame(CityMark.Impact,frame);
+            }
             if (resultFade == null) return;
             fadeRemaining -= Time.unscaledDeltaTime;
             resultFade.color = new Color(0, 0, 0, Mathf.Clamp01(fadeRemaining / .68f));
             if (fadeRemaining <= 0) Destroy(resultFade.gameObject);
         }
 
-        private static AudioClip CreateCue(CityCue cue)
+        internal static AudioClip CreateCue(CityCue cue)
         {
             var (seconds, low, high, noise, beats) = cue switch
             {
+                CityCue.Pair => (.16f,300f,82f,.7f,2),
+                CityCue.Rotary => (.14f,178f,53f,.78f,1),
+                CityCue.Launch => (.43f,122f,630f,.77f,1),
+                CityCue.Blast => (.51f,98f,28f,.8f,1),
+                CityCue.Blade => (.42f,520f,87f,.62f,1),
+                CityCue.Roll => (.31f,152f,69f,.7f,3),
+                CityCue.Bait => (.26f,285f,57f,.44f,2),
+                CityCue.Splash => (.32f,430f,84f,.71f,4),
+                CityCue.Grenade => (.32f,620f,310f,.43f,2),
+                CityCue.Bandage => (.38f,400f,1160f,.52f,1),
+                CityCue.Shield => (.30f,320f,159f,.3f,2),
                 CityCue.Slice => (.11f,1210f,420f,.62f,1),
                 CityCue.Sidearm => (.14f,370f,93f,.58f,1),
                 CityCue.Burst => (.085f,440f,130f,.68f,1),
@@ -151,7 +206,11 @@ namespace Game.UI
             };
             var samples = new float[Mathf.CeilToInt(seconds * SampleRate)];
             uint random = 8;
-            float phase = 0;
+            float phase=0,filter=0;
+            bool gun=cue is CityCue.Pair or CityCue.Sidearm or CityCue.Scatter or CityCue.Carbine or
+                CityCue.Burst or CityCue.Rifle or CityCue.Rotary;
+            bool heavy=cue is CityCue.Thud or CityCue.Blast or CityCue.Roll or CityCue.Scatter;
+            bool wet=cue is CityCue.Splash or CityCue.Sludge or CityCue.Bait;
             for (int i = 0; i < samples.Length; i++)
             {
                 float time = (float)i / samples.Length;
@@ -159,9 +218,22 @@ namespace Game.UI
                 float frequency = Mathf.Lerp(low, high, beats > 1 ? note : time);
                 phase += frequency * (2f * Mathf.PI / SampleRate);
                 random = unchecked(random * 1664525 + 1013904223);
-                float texture = ((random >> 16) / 32768f - 1f) * noise;
+                float raw=(random>>16)/32768f-1;
+                filter+=(raw-filter)*(heavy?.09f:wet?.18f:.45f);
+                float texture=(heavy?filter*3:gun?raw:filter*1.6f)*noise;
+                float second=(float)i/SampleRate;
+                if(gun)
+                {
+                    float bolt=Mathf.Max(0,1-Mathf.Abs(second-.061f)*95);
+                    texture+=.65f*bolt*(raw-filter)+.51f*Mathf.Sin(phase*.55f)*Mathf.Exp(-time*5);
+                }
+                if(wet)texture+=.33f*Mathf.Sin(phase*(1+.012f*Mathf.Sin(second*47)));
+                if(cue is CityCue.Shield or CityCue.Steel or CityCue.Ice)
+                    texture+=.18f*Mathf.Sin(phase*2.71f)+.12f*Mathf.Sin(phase*4.3f);
+                if(cue==CityCue.Flock)texture+=.48f*Mathf.Sin(phase*.43f+3*Mathf.Sin(second*56));
                 float pulse = 1f - time * beats % 1f;
                 float envelope = Mathf.Min(i / 112f, 1f) * (1f - time) * Mathf.Lerp(.3f, 1f, pulse);
+                if(gun || heavy)envelope=Mathf.Min(i/18f,1)*Mathf.Exp(-time*4)*(1-time);
                 samples[i] = .36f * envelope * (Mathf.Sin(phase) * (1f - noise) +
                     .25f * Mathf.Sin(phase * 2) + texture);
             }
