@@ -262,7 +262,7 @@ namespace Game.UI
             float pump=w.Family==CityFirearm.Shotgun ? .12f*Mathf.Sin(Mathf.PI*Mathf.Clamp01((age-.08f)/.32f)):0;
             float stringX=age<.13f||w.State.Magazine==0?13:13-3*Mathf.RoundToInt(w.DrawStrength*4);
             float supportAlong=bow?size*(stringX-15.5f)/32:melee?
-                (w.Blade==CityBlade.Hammer?-.09f:-.233f):Mathf.Lerp(
+                (w.Blade==CityBlade.Hammer?mainAlong+size*(4.25f/24):-.233f):Mathf.Lerp(
                     (w.Family==CityFirearm.SubmachineGun?.145f:.207f)-pump,.015f,feed);
             float supportLateral=melee||bow?0:-(.044f+.32f*feed)*sign;
             first.transform.localPosition=itemPos+rotation*new Vector3(mainAlong,mainLateral,0);
@@ -276,7 +276,8 @@ namespace Game.UI
             firing.Pose(ShoulderAnchor,MainWrist,new Vector2(.11f,-.21f),.285f,item.sortingOrder-1);
             if(!support)
                 second.transform.localPosition=SupportAnchor+new Vector2(-.06f,-.32f);
-            supportArm.Pose(SupportAnchor,second.transform.localPosition,new Vector2(-.11f,-.15f),.26f,item.sortingOrder-1);
+            if(Grip==CityGrip.KnifeOneHand && Mathf.Abs(aim.y)<.38f) supportArm.Hide();
+            else supportArm.Pose(SupportAnchor,second.transform.localPosition,new Vector2(-.11f,-.15f),.26f,item.sortingOrder-1);
             magazine.enabled=feed>.12f;
             if(magazine.enabled)
             {

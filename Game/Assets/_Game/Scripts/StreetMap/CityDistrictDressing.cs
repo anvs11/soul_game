@@ -108,9 +108,13 @@ namespace Game.StreetMap
                         signal ? new Color(.38f,.46f,.46f) : new Color(.44f,.24f,.16f), 1);
                     prop.layer = LayerMask.NameToLayer("World");
                     prop.AddComponent<BoxCollider2D>().size = prop.GetComponent<SpriteRenderer>().sprite.bounds.size;
-                    view.Tile(signal ? "Линзы светофора" : "Отблеск огня",
-                        center + Vector2.right * (signal ? .58f : 0), new Vector2(.30f,.24f),
-                        signal ? new Color(.87f,.62f,.24f) : new Color(.94f,.46f,.18f), 2);
+                    var screen=view.GetComponent<StreetMapScreen>();
+                    var art=CityProp.Skin(prop,signal?CityProp.Kind.Signal:CityProp.Kind.Bin,size,screen.Player.transform);
+                    if(!signal)
+                    {
+                        art.GetComponent<SpriteRenderer>().sprite=CityFittings.Art("FuelDrum");
+                        prop.AddComponent<CityStreetDrum>().Bind(()=>screen.CanAffectStreetRoom(room.RoomId),art.GetComponent<SpriteRenderer>());
+                    }
                     if (++added == 2) break;
                 }
             }

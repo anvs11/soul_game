@@ -101,6 +101,10 @@ namespace Game.StreetMap
                             district == 1 ? new Color(.71f,.59f,.39f) : new Color(.23f,.29f,.32f), 2);
                     highlightSize = new Vector2(.44f,.82f);
                 }
+                else if(map.HasReleaseLayout)
+                {
+                    CityProp.Skin(container,CityProp.Kind.Sedan,size,hero.transform);
+                }
                 else
                 {
                     map.Tile("Лобовое стекло", position + Vector2.up * .63f,
@@ -184,6 +188,7 @@ namespace Game.StreetMap
             {
                 var item = map.Tile(title, position, size, color, 1);
                 if (obstacle) AddObstacle(item);
+                if(key=="supply/barrel" && map.HasReleaseLayout) { var sr=item.GetComponent<SpriteRenderer>(); sr.sprite=CityFittings.Art("SupplyDrum"); sr.color=Color.white; }
             }
             float amount = TakeArmor(session, key, ref budget);
             if (amount <= 0) return;

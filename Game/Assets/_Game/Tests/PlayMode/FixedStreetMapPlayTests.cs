@@ -2052,7 +2052,10 @@ namespace Game.Tests
                     Assert.That(boss.Portrait.transform.localScale.x,
                         Is.EqualTo((boss.ArtPhase=="Roll"?.92f:district==0?.9f:1)*boss.ProductionScale).Within(.001f));
                     Assert.That(boss.GetComponent<CircleCollider2D>().radius,Is.EqualTo(.83f));
-                    Assert.That(hero.transform.Find("CITY Body").GetComponent<SpriteRenderer>().sortingOrder,Is.GreaterThan(boss.Portrait.sortingOrder));
+                    var bodyOrder=hero.transform.Find("CITY Body").GetComponent<SpriteRenderer>().sortingOrder;
+                    bool behind=hero.position.y>boss.transform.position.y+.025f && Mathf.Abs(hero.position.x-boss.Portrait.bounds.center.x)<boss.Portrait.bounds.extents.x+.75f &&
+                        hero.position.y<boss.Portrait.bounds.max.y+1f;
+                    Assert.AreEqual(!behind,bodyOrder>boss.Portrait.sortingOrder,"Depth should follow feet, not a permanent foreground priority.");
                     CaptureCity(boss.transform.position,"side-"+i,3,640);
                 }
                 for(int stage=1;stage<=3;stage++)

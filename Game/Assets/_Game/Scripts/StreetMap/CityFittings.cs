@@ -185,6 +185,19 @@ namespace Game.StreetMap
                         for(int i=0;i<2;i++) p.Line(4+i*17,13,7,10,cold,2);
                     }
                     break;
+                case "FuelDrum":
+                case "SupplyDrum":
+                    bool fuel=key=="FuelDrum";
+                    int paint=fuel?0xb74a35:0x52796b, shade=fuel?0x79382e:0x345347;
+                    p.Oval(18,6,14,4,dark); p.Box(4,6,28,21,dark);
+                    p.Box(6,7,24,21,shade); p.Box(9,8,17,20,paint);
+                    p.Box(10,9,3,17,fuel?0xe5814d:0x8cad8a);
+                    p.Oval(18,27,14,6,dark); p.Oval(18,27,12,4,steel);
+                    p.Oval(18,28,10,2,fuel?0xce7e56:0x89a890); p.Oval(24,28,2,1,dark);
+                    foreach(int h in new[]{9,21}) { p.Box(5,h,26,2,dark); p.Box(8,h+1,19,1,steel); }
+                    if(fuel){p.Box(16,12,5,6,gold);p.Box(18,17,2,3,gold);p.Box(18,13,1,3,dark);}
+                    else {p.Box(17,12,3,7,0xdedbc3);p.Box(15,14,7,2,0xdedbc3);}
+                    break;
                 case "Sedan":
                     p.Oval(18,16,17,15,dark);
                     for(int i=0;i<2;i++) for(int j=0;j<2;j++) p.Frame(1+27*i,4+20*j,7,8,0x33303c);

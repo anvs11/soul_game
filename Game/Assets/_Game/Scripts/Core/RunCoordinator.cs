@@ -13,6 +13,7 @@ namespace Game.Core
     {
         private readonly ISceneFlow sceneFlow;
         private RunOutcome? pendingOutcome;
+        internal bool HasPendingStreetExit => pendingOutcome.HasValue || pendingAdvance!=null;
         private bool disposed;
         private Func<CombatSnapshot> pendingAdvance;
         private Func<CombatSnapshot> pendingSewer;

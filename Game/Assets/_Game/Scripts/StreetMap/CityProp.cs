@@ -47,7 +47,7 @@ namespace Game.StreetMap
                     "Горящая бочка" => Kind.Bin,
                     _ => null
                 };
-                if (type.HasValue) Skin(shell.gameObject,type.Value,shell.bounds.size,hero);
+                if (type.HasValue && shell.GetComponentInChildren<CityProp>()==null) Skin(shell.gameObject,type.Value,shell.bounds.size,hero);
             }
 
             foreach(var gate in screen.GetComponentsInChildren<DoorController>())

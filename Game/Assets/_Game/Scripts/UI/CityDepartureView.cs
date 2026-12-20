@@ -7,7 +7,17 @@ namespace Game.UI
 {
     internal sealed class CityDepartureView : MonoBehaviour
     {
-        private readonly Texture2D[] frames = new Texture2D[3];
+        private readonly CityTravelStrip travel=new CityTravelStrip();
+        private float clock;
+        private Action afterRescue;
+        internal bool IsRescuing => frame==3 && IsOpen;
+        internal void BeginRescue(Action completed)
+        {
+            if(launching||IsRescuing)return;
+            ShowShelter(true); afterRescue=completed; frame=3;clock=0;Render();
+            EventSystem.current?.SetSelectedGameObject(skip.gameObject);
+        }
+        private float Length => frame==1?3.5f:frame==2?2.5f:6f;
         private RectTransform layer;
         private RectTransform scrim;
         private RectTransform canvas;
@@ -116,7 +126,8 @@ namespace Game.UI
 
         private void Advance()
         {
-            if (frame == 2) { Depart(); return; }
+            if (frame >= 2) { Depart(); return; }
+            clock=0;
             frame++;
             rooms.Close();
             Render();
@@ -129,6 +140,7 @@ namespace Game.UI
             launching = true;
             try
             {
+                if(frame==3){var done=afterRescue;afterRescue=null;ShowShelter(false);done?.Invoke();return;}
                 frame = 0;
                 Render();
                 start();
@@ -138,11 +150,12 @@ namespace Game.UI
 
         private void Render()
         {
-            heading.text = frame switch { 0 => "Убежище", 1 => "Дорога в CITY", _ => "Высадка" };
+            heading.text = frame switch { 0 => "Убежище", 1 => "Дорога в CITY", 3 => "Дорога домой", _ => "Высадка" };
             caption.text = frame switch
             {
                 0 => "Стартовый комплект готов. Выход на улицы — через стальную дверь.",
                 1 => "Машина идёт вдоль набережной к окраине города.",
+                3 => "Свои рядом. Сквозь дрёму видны огни мастерской.",
                 _ => "Дальше пешком. Первый бой — впереди по улице."
             };
             changedFrame=Time.frameCount;
@@ -152,8 +165,7 @@ namespace Game.UI
             illustration.gameObject.SetActive(!home);
             if(!home)
             {
-                frames[frame] ??= CityDepartureArt.Draw(frame);
-                illustration.texture=frames[frame];
+                illustration.texture=travel.Draw(frame,clock/Length);
             }
             layer.sizeDelta=home ? new Vector2(1024,654) : new Vector2(860,528);
             status.rectTransform.anchoredPosition=Vector2.down*(home?315:239);
@@ -169,7 +181,7 @@ namespace Game.UI
             walk.gameObject.SetActive(home);
             Fit();
             back.gameObject.SetActive(frame == 0 && preview);
-            next.gameObject.SetActive(frame != 0);
+            next.gameObject.SetActive(frame==1||frame==2);
             skip.gameObject.SetActive(frame != 0);
             next.GetComponentInChildren<Text>().text = frame == 2 ? "Выйти на улицу" : "Дальше";
         }
@@ -180,8 +192,11 @@ namespace Game.UI
             Fit();
             if(frame==0 || Time.frameCount==changedFrame) return;
             var cmd=input.ReadCommand();
-            if(cmd.InteractPressed) Advance();
-            else if(cmd.PausePressed) Depart();
+            if(cmd.InteractPressed){Advance();return;}
+            if(cmd.PausePressed){Depart();return;}
+            clock+=Time.unscaledDeltaTime;
+            if(clock>=Length){Advance();return;}
+            illustration.texture=travel.Draw(frame,clock/Length);
         }
 
         private void Fit()
@@ -199,7 +214,7 @@ namespace Game.UI
 
         private Button Button(string label, Vector2 position, float width, Action action)
         {
-            var button = Stage5PreviewView.Button(label, layer, position, action);
+            var button = ShelterEnamel.Make(label, layer, position, action);
             ((RectTransform)button.transform).sizeDelta = new Vector2(width, 50);
             button.GetComponentInChildren<Text>().rectTransform.sizeDelta = new Vector2(width - 12, 50);
             return button;
@@ -210,8 +225,7 @@ namespace Game.UI
             if(layer!=null && IsOpen && EventSystem.current!=null)
                 EventSystem.current.sendNavigationEvents=restoreNavigation;
             rooms?.Dispose();
-            foreach (var texture in frames)
-                if (texture != null) Destroy(texture);
+            travel.Dispose();
         }
     }
 }

@@ -74,6 +74,7 @@ namespace Game.UI
                     if(pixels[y*w+x].a>=threshold) return y;
             return -1;
         }
+        internal Color32[] CopyPixels() => (Color32[])pixels.Clone();
         internal Texture2D Finish(string name)
         {
             var t=new Texture2D(w,h,TextureFormat.RGBA32,false)

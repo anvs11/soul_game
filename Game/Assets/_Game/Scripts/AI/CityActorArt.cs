@@ -75,8 +75,13 @@ namespace Game.AI
         });
         internal static Sprite Wrap => Get("wrap", new Color32(213, 192, 154, 255), new[]
         {
-            ".........occwo", ".....ocwwwwco.", ".ccwwwrrco....", ".owwcc...occc.",
-            "...occwwwwwco.", ".wwwwrrro.....", "..oocccwwwccc.", "......ooowwro."
+            ".....fccccc.....","....cwwwwwcf....","...fccccwwwwf...",
+            "...cwwcccccwf...","...f.......cf...","...cc.....ccc...",
+            "...fwwwwccccf...","....cccwwwwwf...","...cccwwwwwcc...",
+            "..cwwwwccccccf..",".cwsccccwwwwccf.",".cwwwwwwwcccccf.",
+            ".fcccccwwwwwwcf.",".cwwwwwcccccwwf.","..cccccwwwwccf..",
+            "...cwwwwwcccc...","...fccccwwwwf...","...fwww..cccf...",
+            "...fccc..cwwf...","...fwww..fccf...","....ccf..fwc...."
         });
         internal static Sprite Stapler => Get("stapler", new Color32(218, 78, 65, 255), new[]
         {

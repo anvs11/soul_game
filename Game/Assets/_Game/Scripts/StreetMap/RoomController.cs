@@ -29,6 +29,7 @@ namespace Game.StreetMap
         internal event Action<RoomController,string> Materialized;
 #endif
         internal Func<bool> CanBeginEncounter { get; set; }
+        internal Func<bool> BeforeDoorsClose { get; set; }
         internal Func<RoomController, bool> CanPublishClear { get; set; }
         public event Action<RoomController, string, string, Vector2> EnemyDefeated;
 
@@ -118,6 +119,7 @@ namespace Game.StreetMap
                 if (CanBeginEncounter?.Invoke() == false) return;
                 if (!HeroFullyInside()) return;
                 foreach (var door in doors) if (!door.CanClose()) return;
+                if (BeforeDoorsClose?.Invoke()==false) return;
                 foreach (var door in doors)
                     if (!door.SetClosed(true)) { foreach (var opened in doors) opened.SetClosed(false); return; }
                 State.Begin();

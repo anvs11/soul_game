@@ -67,7 +67,13 @@ namespace Game.UI
         protected override bool CanAct(RunCoordinator value) => value.Phase==RunPhase.Home;
         protected override void Act(RunCoordinator value)
         {
-            if (IsShowingResult) { IsShowingResult=false; Refresh(); }
+            if (IsShowingResult)
+            {
+                void ReturnHome(){IsShowingResult=false;Refresh();}
+                if (outcome==RunOutcome.Defeat && value.CurrentRequest.IsFullCity && !value.CurrentRequest.PracticeBossDistrict.HasValue && departure!=null)
+                    departure.BeginRescue(ReturnHome);
+                else ReturnHome();
+            }
             else if (HasCity && !Diagnostics) departure.Begin();
             else value.StartRun(RunRequest.Sandbox());
         }
@@ -167,14 +173,14 @@ namespace Game.UI
                 if (!Diagnostics)
                 {
                     bool showShelter = visible && boundRun.Phase == RunPhase.Home && boundRun.Stage5 != null;
-                    departure.ShowShelter(showShelter);
+                    if(!departure.IsRescuing) departure.ShowShelter(showShelter);
                     PrimaryButton.gameObject.SetActive(!showShelter);
                     foreach (string name in new[] { "Title", "Description", "Status" })
                         departure.transform.Find(name).gameObject.SetActive(!showShelter);
                 }
                 else
                 {
-                    if (!visible || boundRun.Phase != RunPhase.Home) departure.ShowShelter(false);
+                    if ((!visible || boundRun.Phase != RunPhase.Home) && !departure.IsRescuing) departure.ShowShelter(false);
                     departurePreviewButton.gameObject.SetActive(visible && boundRun.Stage5 != null && !departure.IsOpen);
                     bossPracticeButton.gameObject.SetActive(visible && boundRun.Phase == RunPhase.Home && !departure.IsOpen);
                     if (!bossPracticeButton.gameObject.activeSelf) bossPracticePanel?.gameObject.SetActive(false);

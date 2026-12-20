@@ -230,6 +230,7 @@ namespace Game.AI
             if(CityJump)
             {
                 ShowSignal(false);
+                Game.StreetMap.CityStreetDrum.Landing(body.position,Radius);
                 var cam=Camera.main;
                 if(cam!=null) cam.GetComponent<Game.StreetMap.BoundedFollowCamera>()?.Impact(body.position);
                 if(((Vector2)player.position-body.position).sqrMagnitude>Radius*Radius) return;

@@ -52,7 +52,7 @@ namespace Game.UI
             {
                 Label(city?"Нож · пистолет · городской пистолет":"Нож · пистолет",72,24);
                 Label(HasArmor()?"Усиленная броня":"Базовая броня",12,22);
-                Stage5PreviewView.Button("К верстаку",content.transform,Vector2.down*80,Workshop);
+                ShelterEnamel.Make("К верстаку",content.transform,Vector2.down*80,Workshop);
                 return;
             }
             if(title=="Цветок")
@@ -139,9 +139,9 @@ namespace Game.UI
                     () => Apply(profile().Buy(CityProgressionSession.ArmorUpgradeId), "Броня усилена")),
                 ownsArmor?0:CityProgressionSession.ArmorUpgradePrice,ownsArmor,ownsArmor);
             Label(notice, -137, 18);
-            var modules=Stage5PreviewView.Button("Модули CITY",content.transform,new Vector2(-270,-189),Modules);
+            var modules=ShelterEnamel.Make("Модули CITY",content.transform,new Vector2(-270,-189),Modules);
             ((RectTransform)modules.transform).sizeDelta=new Vector2(188,50);
-            var evolve=Stage5PreviewView.Button("Развитие оружия",content.transform,new Vector2(270,-189),
+            var evolve=ShelterEnamel.Make("Развитие оружия",content.transform,new Vector2(270,-189),
                 ()=>Develop(CityFamily.Knife,CityTier.II));
             ((RectTransform)evolve.transform).sizeDelta=new Vector2(188,50);
             evolve.GetComponentInChildren<Text>().rectTransform.sizeDelta=new Vector2(184,48);
@@ -169,7 +169,7 @@ namespace Game.UI
                 Row(stats,-10,19,0xfff0d7);
                 Row(funds<price?$"Не хватает {price-funds}":price==0?"Уже приобретено":$"{price} кристаллов",
                     -43,18,funds<price?0xff947c:0x9ad5bf);
-                var button=Stage5PreviewView.Button(caption,tile,Vector2.down*88,action);
+                var button=ShelterEnamel.Make(caption,tile,Vector2.down*88,action);
                 button.interactable=!installed&&funds>=price;
                 if(funds<price) tile.gameObject.AddComponent<CanvasGroup>().alpha=.72f;
                 var hint=Stage5PreviewView.Label("Описание",tile,Vector2.down*156,new Vector2(348,36),17);
@@ -212,7 +212,7 @@ namespace Game.UI
                 string status=active?"Установлено":owns?"Выбрать":price+" кр.";
                 var text=Stage5PreviewView.Label(name,content.transform,new Vector2(173,y),new Vector2(413,56),17);
                 text.text=detail;
-                var button=Stage5PreviewView.Button(name+" · "+status,content.transform,new Vector2(-211,y),()=>
+                var button=ShelterEnamel.Make(name+" · "+status,content.transform,new Vector2(-211,y),()=>
                 {
                     if(owns) Apply(session.SelectModule(mod),"Модуль выбран");
                     else Confirm(name,price,"Открыть и установить модуль «"+name+"»?",
@@ -229,8 +229,8 @@ namespace Game.UI
             int balance = profile().Session.Snapshot.Profile.ConfirmedCrystals;
             Label($"Цена {price} · баланс {balance}", 33, 22);
             if (balance < price) Label($"Не хватает {price - balance} кристаллов", -25, 20);
-            else Stage5PreviewView.Button("Подтвердить", content.transform, Vector2.down * 37, buy);
-            Stage5PreviewView.Button("Назад к верстаку", content.transform, Vector2.down * 109, RenderWorkshop);
+            else ShelterEnamel.Make("Подтвердить", content.transform, Vector2.down * 37, buy);
+            ShelterEnamel.Make("Назад к верстаку", content.transform, Vector2.down * 109, RenderWorkshop);
         }
 
         private void Apply(ProgressionResult result, string success)
@@ -249,7 +249,7 @@ namespace Game.UI
             content = new GameObject("Содержимое", typeof(RectTransform));
             content.transform.SetParent(panel, false);
             Label(title, 195, 32);
-            var back = Stage5PreviewView.Button("Закрыть", content.transform, Vector2.down * 189, Close);
+            var back = ShelterEnamel.Make("Закрыть", content.transform, Vector2.down * 189, Close);
             EventSystem.current?.SetSelectedGameObject(back.gameObject);
         }
 

@@ -104,8 +104,7 @@ namespace Game.UI
             player=Image("player",Vector2.zero,1,1.5f);
             player.raycastTarget=true;
             player.gameObject.AddComponent<Button>().onClick.AddListener(()=>Open(()=>rooms.Hero(0)));
-            use=Stage5PreviewView.Button("Взаимодействие",transform,new Vector2(320,-218),Use);
-            use.image.color=CityPixels.Tint(0x245756);
+            use=ShelterEnamel.Make("Взаимодействие",transform,new Vector2(320,-218),Use);
             var pad=Image("pad",Vector2.zero,4,4);
             pad.rectTransform.SetParent(transform,false);
             pad.rectTransform.anchoredPosition=new Vector2(-429,-174);

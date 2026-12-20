@@ -1060,6 +1060,11 @@ namespace Game.Tests
                 "the office segment must still present its lift before the roof transition.");
             Park(body, map.Portal.transform.position);
             map.TryExit();
+            var lift=map.GetComponent<CityEncounterBanner>();
+            Assert.IsTrue(lift!=null && lift.Showing && lift.IsLift);
+            map.TryExit();Assert.AreEqual("3-4",run.CitySegmentId);
+            yield return new WaitForSecondsRealtime(.42f);TakeCard(lift,"office-lift");
+
             yield return Until(() => run.Phase == RunPhase.InArena && run.CitySegmentId == "3-5", run.Error);
 
             map = Object.FindFirstObjectByType<StreetMapScreen>();

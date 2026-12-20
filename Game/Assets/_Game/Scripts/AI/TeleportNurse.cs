@@ -16,6 +16,8 @@ namespace Game.AI
         private SpriteRenderer marker, mist, wrap;
         private float wrapTime;
         private Vector2 releasePosition;
+        private string activeBind;
+        private Game.UI.CityCombatFigure boundFigure;
         internal override bool SpecialInProgress => phase is Phase.Slime or Phase.Combo || mistTime > 0;
         private Color normal;
         private int attack;
@@ -55,12 +57,23 @@ namespace Game.AI
             if (wrapTime > 0)
             {
                 wrapTime -= dt;
-                float age = BindDuration + .25f - wrapTime;
-                float fall = Mathf.Clamp01((age - BindDuration) / .25f);
-                wrap.transform.rotation = Quaternion.Euler(0,0,Mathf.Max(0, 1 - age / .18f) * 180);
-                if (age <= BindDuration) releasePosition = HeroPosition;
-                ShowMarker(wrap, releasePosition + Vector2.down * (.6f * fall),
-                    Vector2.one * (.45f + .6f * Mathf.Clamp01(age / .15f)), new Color(1,1,1,1 - fall));
+                bool bound=HeroStatuses!=null && HeroStatuses.Contains(ActorId,activeBind);
+                if (!bound) wrapTime=Mathf.Min(wrapTime,.25f);
+                float fall=bound?0f:1f-Mathf.Clamp01(wrapTime/.25f);
+                var face=boundFigure!=null?boundFigure.Face:null;
+                if(bound) releasePosition=face!=null?(Vector2)face.bounds.center:HeroPosition+Vector2.up*.30f;
+                if(face!=null) {
+                    wrap.sortingOrder=face.sortingOrder+5;
+                    wrap.sortingLayerID=face.sortingLayerID;
+                    wrap.flipX=face.flipX;
+                }
+                wrap.transform.rotation=Quaternion.Euler(0,0,-12*fall);
+                float height=face!=null?face.bounds.size.y*.91f:1.55f;
+                float scale=height/wrap.sprite.bounds.size.y;
+                Vector3 parent=wrap.transform.parent.lossyScale;
+                ShowMarker(wrap,releasePosition+Vector2.down*(.44f*fall),
+                    new Vector2(scale/Mathf.Max(.001f,Mathf.Abs(parent.x)),scale/Mathf.Max(.001f,Mathf.Abs(parent.y))),
+                    new Color(1,1,1,1-fall));
                 if (wrapTime <= 0) wrap.enabled = false;
             }
             if (mistTime > 0 && (mistTime -= dt) <= 0) mist.enabled = false;
@@ -134,8 +147,13 @@ namespace Game.AI
             ShowMarker(marker, bolt, Vector2.one * .5f, Color.white);
             if (!direct && range > .001f && step + .001f >= requested) return;
             marker.enabled = false;
-            if (direct && HeroStatuses.TryApply(new ActorStatusEffect(ActorId, "bind_" + ++attack,
-                ActorStatusKind.Bind, BindDuration))) wrapTime = BindDuration + .25f;
+            if (direct) {
+                var key="bind_"+ ++attack;
+                if (HeroStatuses.TryApply(new ActorStatusEffect(ActorId,key,ActorStatusKind.Bind,BindDuration))) {
+                    activeBind=key; boundFigure=HeroStatuses.GetComponent<Game.UI.CityCombatFigure>();
+                    releasePosition=HeroPosition; wrapTime=BindDuration+.25f;
+                }
+            }
             TeleportNear(direct ? HeroPosition : bolt, direct);
             if (HeroWithin(Body.position, 1.5f))
             {

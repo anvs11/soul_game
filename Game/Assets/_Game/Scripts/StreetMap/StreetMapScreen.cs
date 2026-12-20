@@ -29,6 +29,8 @@ namespace Game.StreetMap
         private IReadOnlyList<StreetMapLayout.Room> practiceRooms;
         private DamageReceiver practiceBossHealth;
         private CityHeavyBoss cityBoss;
+        private CityEncounterBanner banner;
+        private bool bossAnnounced;
         private void LateUpdate()
         {
             if (cityBoss != null && hud != null) hud.BossBar(cityBoss,practiceRooms != null);
@@ -40,6 +42,8 @@ namespace Game.StreetMap
         internal Rect MiniMapBounds => ranchStage != null ? RanchLayout.CameraBounds : practiceRooms != null
             ? new Rect(practiceRooms[0].Bounds.position, practiceRooms[0].Bounds.size) : Layout?.Bounds ?? StreetMapLayout.CameraBounds;
         public int ClearedCount => cleared.Count;
+        internal bool CanAffectStreetRoom(string id) => run!=null && run.Phase==RunPhase.InArena &&
+            player!=null && !player.IsDead && !run.HasPendingStreetExit && !run.Stage5FinishBlocked && !cleared.Contains(id) && CurrentRoomId==id;
         public FixedMapPortal Portal {get;private set;}
         public StreetMiniMap MiniMap {get;private set;}
         internal CityRoomContours RoomContours { get; private set; }
@@ -165,7 +169,13 @@ namespace Game.StreetMap
             if (EventSystem.current != null) EventSystem.current.sendNavigationEvents = false;
             if(value.CurrentRequest.IsFullCity || value.CurrentRequest.UseCityLayoutVariants ||
                value.CurrentRequest.VisualPreview != CityVisualPreview.None || value.CurrentRequest.PracticeBossDistrict.HasValue)
-                player.gameObject.AddComponent<CityCombatFigure>().Bind(-1);
+                {
+                var heroArt=player.gameObject.AddComponent<CityCombatFigure>();heroArt.Bind(-1);heroArt.DepthBoss=cityBoss;
+            }
+            if(value.CurrentRequest.IsFullCity || practiceRooms!=null){
+                banner=gameObject.AddComponent<CityEncounterBanner>();bossAnnounced=false;
+                if(cityBoss!=null)Rooms[Rooms.Length-1].BeforeDoorsClose=BossEntry;
+            }
             player.Died += OnPlayerDied;
             player.PauseRequested += TogglePause;
             player.InteractRequested += TryExit;
@@ -827,9 +837,22 @@ namespace Game.StreetMap
             if(ClearedCount==4)text+="\n"+(Portal!=null && Portal.IsOpen?"Портал открыт · подойдите и нажмите E":"Нажмите E для размещения портала");
             hud.SetEncounter(text);
         }
+        private bool BossEntry()
+        {
+            if(banner==null || bossAnnounced)return banner==null || !banner.Showing;
+            if(banner.Showing||run==null||run.Phase!=RunPhase.InArena||IsPaused)return false;
+            bossAnnounced=true;controls.ClearHeld();player.SetControlsEnabled(false);
+            banner.Begin(cityBoss.District,false,ResumeAfterBanner);return false;
+        }
+        private void ResumeAfterBanner()
+        {
+            controls?.ClearHeld();
+            if(run!=null && run.Phase==RunPhase.InArena && !player.IsDead && !IsPaused && !run.Stage5FinishBlocked)
+                player.SetControlsEnabled(true);
+        }
         public void TryExit()
         {
-            if(run==null || run.Phase!=RunPhase.InArena || IsPaused || player.IsDead || sewerEntry?.IsOpen == true || run.Stage5FinishBlocked)return;
+            if(banner?.Showing==true || run==null || run.Phase!=RunPhase.InArena || IsPaused || player.IsDead || sewerEntry?.IsOpen == true || run.Stage5FinishBlocked)return;
             if (ranchProgress?.HasPendingSave == true) { RetryRanchSave(); return; }
             if (preview?.RetryCheckpoint() == true) return;
             if (sewerEntry != null && Vector2.Distance(player.transform.position, SewerHatch) <= 1.5f)
@@ -846,7 +869,13 @@ namespace Game.StreetMap
             UpdateRoomLabel();
             if(Vector2.Distance(player.transform.position,Portal.transform.position)>1.5f)return;
             if (run.CurrentRequest.IsFullCity && !run.IsLastCitySegment)
-                run.AdvanceCity(player.ReadSnapshot, preview?.CarriedMedkits ?? 0);
+            {
+                if(banner!=null && !run.IsInSewer && run.CitySegmentIndex==13){
+                    controls.ClearHeld();player.SetControlsEnabled(false);
+                    banner.Begin(2,true,()=>{if(run!=null && run.Phase==RunPhase.InArena && run.CitySegmentIndex==13){
+                        run.AdvanceCity(player.ReadSnapshot,preview?.CarriedMedkits??0);ResumeAfterBanner();}});
+                }else run.AdvanceCity(player.ReadSnapshot,preview?.CarriedMedkits??0);
+            }
             else run.FinishRun(RunOutcome.Victory);
         }
         private void ConfirmSewer()
@@ -889,6 +918,7 @@ namespace Game.StreetMap
         public void TogglePause() { if (IsPaused) Resume(); else Pause(); }
         public void Pause()
         {
+            if(banner?.Showing==true)return;
             if (run == null || run.Phase != RunPhase.InArena || player.IsDead || sewerEntry?.IsOpen == true || run.Stage5FinishBlocked) return;
             IsPaused = true; controls.SetPaused(true); Time.timeScale = 0;
             UpdateRanchRetry();
@@ -921,7 +951,7 @@ namespace Game.StreetMap
                 return;
             }
             bool active = run != null && run.Phase == RunPhase.InArena && !player.IsDead;
-            player.SetControlsEnabled(active);
+            player.SetControlsEnabled(active && banner?.Showing!=true);
             if (active)
             {
                 if (!string.IsNullOrEmpty(run.Error)) UpdateRoomLabel();
@@ -937,6 +967,7 @@ namespace Game.StreetMap
         }
         private void DetachCombat()
         {
+            banner?.End(false);
             if (practiceBossHealth != null) practiceBossHealth.DamageApplied -= UpdatePracticeBossHealth;
             controls?.ClearHeld(); IsPaused = false; Time.timeScale = 1;
             ranchProgress?.Dispose();

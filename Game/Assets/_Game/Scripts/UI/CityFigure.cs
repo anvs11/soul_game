@@ -104,11 +104,26 @@ namespace Game.UI
             return dust[id]=p.Unit("CITY Dust "+id);
         }
 
+        private static readonly Dictionary<(int,int),Color32[]> DepartureCast = new();
+        internal static System.ReadOnlySpan<Color32> DepartureHero(int direction,int step)
+        {
+            int face=Mathf.Abs(direction);
+            var key=(face,step);
+            if(!DepartureCast.TryGetValue(key,out var pixels))
+                pixels=DepartureCast[key]=PaintFigure(-1,face,step,0,0,false).CopyPixels();
+            return pixels;
+        }
+
         internal static Sprite Draw(int district,int direction,int step,int reach=0,int role=0,bool separateArms=false)
         {
             int face=Mathf.Abs(direction);
             var key=(district,face,step,reach,separateArms?role+100:role);
             if(Frames.TryGetValue(key,out var frame) && frame!=null) return frame;
+            return Frames[key]=PaintFigure(district,face,step,reach,role,separateArms).Unit("CITY Figure "+key);
+        }
+
+        private static CityPixels PaintFigure(int district,int face,int step,int reach,int role,bool separateArms)
+        {
             var p=new CityPixels(32,48);
             const int ink=0x171724;
             bool undead=district>=0, side=face==1, back=face==2;
@@ -306,7 +321,7 @@ namespace Game.UI
                 for(int i=0;i<5;i++) p.Oval(5+5*i,22-Mathf.Min(i,4-i),4,3,0xe1c59b);
                 p.Box(14,11,3,9,0xc09968);
             }
-            return Frames[key]=p.Unit("CITY Figure "+key);
+            return p;
         }
     }
 
@@ -316,6 +331,8 @@ namespace Game.UI
         private ShootingEnemy shooter;
         private JumpingEnemy jumper;
         private int role;
+        internal CityHeavyBoss DepthBoss { private get; set; }
+        private int frontOrder;
         private float recoil;
         private Vector2 push;
         internal const float ArtScale=1.25f;
@@ -353,6 +370,7 @@ namespace Game.UI
             original.forceRenderingOff=true; // map construction still reads the original unit tile
             // Keep the hero above the crowd and below translucent foreground cover.
             face=Layer("CITY Body",zone<0?10:0);
+            frontOrder=face.sortingOrder;
             if(weapon!=null || jumper!=null) { dust=Layer("CITY Dust",-1); dust.enabled=false; }
             shadow=Layer("CITY Shadow",-2);
             shadow.sprite=CityIcons.Get("Shadow");
@@ -412,6 +430,16 @@ namespace Game.UI
         private void LateUpdate()
         {
             if(face==null) return;
+            // Both actors' paths are anchored at ground contact, not the sprite centre or gun.
+            if (district<0) {
+                var bossArt=DepthBoss!=null && DepthBoss.isActiveAndEnabled ? DepthBoss.Portrait : null;
+                Vector3 p=transform.position;
+                bool behind=bossArt!=null && bossArt.enabled &&
+                    p.y>DepthBoss.transform.position.y+.025f &&
+                    Mathf.Abs(p.x-bossArt.bounds.center.x)<bossArt.bounds.extents.x+.75f &&
+                    p.y < bossArt.bounds.max.y+1f;
+                face.sortingOrder=behind ? bossArt.sortingOrder-6 : frontOrder;
+            }
             float t=Time.time;
             bool dead=health.IsDead, rolling=dodge!=null && dodge.IsDodging;
             if(dead && fallenAt<0) fallenAt=Time.unscaledTime;
@@ -497,6 +525,7 @@ namespace Game.UI
             tool.sortingOrder=face.sortingOrder+(aim.y>.65f?-2:1);
             hands?.Apply(weapon,tool,offset,dead||rolling,
                 dead?CityHandAction.Dead:rolling?CityHandAction.Dodging:CityHandAction.Blocked,t<movingUntil);
+            if(hands!=null && hands.SweepRenderer.enabled && face.sortingOrder!=frontOrder) hands.SweepRenderer.sortingOrder=face.sortingOrder-2;
             if(trim!=null) trim.sortingOrder=tool.sortingOrder+1;
             if(tool.enabled && weapon!=null && weapon.Family!=CityFirearm.Bow && attack && !knife && actionUntil-t>.065f && hit==0)
             {
