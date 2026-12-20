@@ -321,17 +321,28 @@ namespace Game.AI
             {
                 p.Line(35,32,14,5,Deep,2);
                 p.Line(51,35,13,-4,Deep,2);
-                p.Frame(37,39,30,10,Deep,Ink,Rim);
-                for(int i=-1;i<=1;i++)p.Line(48+i*6,42,3,3,Gold,2);
-                p.Box(41,32,6,1,Rim);
+                p.Oval(52,42,24,16,Steel);
+                p.Line(52,31,0,23,Deep,2);
+                p.Line(51,33,0,18,0x697793);
+                for(int i=-1;i<=1;i+=2)
+                {
+                    p.Line(55+i*5,40,i*13,-5,Deep,3);
+                    p.Line(52+i*7,39,i*10,-5,0x5d6b8a,2);
+                    p.Line(52+i*4,52,i*13,-1,Rim,2);
+                }
+                p.Frame(35,51,35,7,Steel,Ink,Rim);
+                p.Line(32,32,39,0,Deep,3);
             }
             p.Frame(31,22,42,8,0x513739,Ink,0x957153);
             p.Frame(32,20,8,9,Deep,Ink,Steel);
             p.Frame(64,20,8,9,Deep,Ink,Steel);
             p.Box(35,24,2,1,Gold);
             p.Box(67,24,2,1,Gold);
-            p.Frame(x-5,21,10,9,Gold,Ink,0xffdc83);
-            p.Box(x-2,24,5,3,Deep);
+            if(!back)
+            {
+                p.Frame(x-5,21,10,9,Gold,Ink,0xffdc83);
+                p.Box(x-2,24,5,3,Deep);
+            }
             for(int i=-1;i<=1;i+=2)
             {
                 if(!roll)continue;
@@ -348,6 +359,13 @@ namespace Game.AI
             }
             int h=reload?60:63;
             Round(p,x,h,16,14,Shade,back?Deep:Skin);
+            if(back)
+            {
+                p.Oval(x,h-2,13,7,Shade);
+                p.Line(x-8,h-7,15,0,Skin,2);
+                p.Frame(x-14,h-3,29,11,Deep,Ink,Steel);
+                p.Line(x-11,h-1,21,0,0x323447,2);
+            }
             if(!back)
             {
                 int a=x+(face==1?5:0);

@@ -9,7 +9,7 @@ namespace Game.AI
     {
         internal const float PortraitScale=1.2f;
         internal static Vector3 BodyScale=>new Vector3(.9f,1.14f,1);
-        internal static int Face(Vector2 look)=>Mathf.Abs(look.y)<.82f?1:look.y>0?2:0;
+        internal static int Face(Vector2 look)=>look.y>.59f?2:look.y>-.82f?1:0;
 
         private readonly SpriteRenderer body;
         private readonly Transform plane;
@@ -51,6 +51,7 @@ namespace Game.AI
             plane.localScale=new Vector3(sign,1/aspect,1)/body.sprite.pixelsPerUnit;
             plane.localPosition=(body.sprite.rect.size*.5f-body.sprite.pivot)/body.sprite.pixelsPerUnit;
             float angle=Mathf.Atan2(aim.y,Mathf.Abs(aim.x))*Mathf.Rad2Deg;
+            float rear=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.16f,.92f,aim.y));
             float t=Mathf.Clamp((angle+90)/45,0,4);
             int k=Mathf.Min(3,(int)t);
             float vertical=Mathf.SmoothStep(0,1,1-Mathf.Abs(aim.x)/.6f);
@@ -93,13 +94,22 @@ namespace Game.AI
                     reach=Vector2.Lerp(reach,new Vector2(side*13,-20+drop*6),vertical);
                     pitch=Mathf.Lerp(pitch,-90,vertical);
                 }
+                // North is foreshortened. Both wrists travel out beside the
+                // epaulettes, with the near hand trailing on the rear diagonals.
+                float turn=Mathf.Abs(aim.x);
+                float low=firing?0:8+4*drop;
+                Vector2 away=new Vector2(side*17+turn*(side<0?-5:8),-4-low+side*(4*turn+step*1.6f));
+                if(firing && i==0 && angle>0)
+                    reach=Vector2.Lerp(new Vector2(28,-20),new Vector2(6,-23),rear);
+                reach=Vector2.Lerp(reach,away,rear);
+                if(!firing)pitch=Mathf.Lerp(pitch,58-24*drop,rear);
                 reach+=new Vector2(-4,12)*call;
                 reach-=new Vector2(Mathf.Abs(aim.x),aim.y)*kick*4;
                 // During the flash retain the direction of the actual projectile.
                 if(shot.Fired && age<.055f)
                     pitch=Mathf.Atan2(shot.Direction.y,sign*shot.Direction.x)*Mathf.Rad2Deg;
                 else pitch+=kick*13+call*56;
-                Hands[physical].Pose(shoulder,reach,side,pitch,drop,vertical);
+                Hands[physical].Pose(shoulder,reach,side,pitch,drop,vertical,rear);
             }
         }
 
@@ -135,7 +145,7 @@ namespace Game.AI
                 return r;
             }
 
-            internal void Pose(Vector2 shoulder,Vector2 reach,float side,float pitch,float eject,float vertical)
+            internal void Pose(Vector2 shoulder,Vector2 reach,float side,float pitch,float eject,float vertical,float rear)
             {
                 // Cosine rule with a fixed pole per arm. Restrict the inside elbow
                 // angle to 40..160 degrees, never stretch or invert either link.
@@ -146,10 +156,16 @@ namespace Game.AI
                 float along=(length*length+Upper*Upper-Lower*Lower)/(2*length);
                 Vector2 elbow=shoulder+axis*along+side*Vector2.Perpendicular(axis)*
                     Mathf.Sqrt(Mathf.Max(0,Upper*Upper-along*along));
-                Vector2 wrist=shoulder+axis*length;
+                // Pick the outside pole in the rear view. Project the sleeve into
+                // depth rather than raising the entire arm above the cap.
+                Vector2 wrist=shoulder+Vector2.Lerp(axis*length,reach,rear);
+                elbow=Vector2.Lerp(elbow,shoulder+new Vector2(side*11,-14+reach.y*.26f),rear);
+                patch.sortingOrder=sleeve.sortingOrder+(rear>.55f?9:2);
+                slide.transform.localScale=new Vector3(1-.48f*rear,1,1);
                 Place(sleeve.transform,shoulder,elbow);
                 patch.transform.localPosition=shoulder;
                 Place(forearm.transform,elbow,wrist);
+                forearm.transform.localScale=new Vector3(Mathf.Lerp(1,Vector2.Distance(elbow,wrist)/Lower,rear),1,1);
                 Transform hand=palm.transform;
                 hand.localRotation=Quaternion.Euler(0,0,pitch);
                 // The wrist sits four pixels behind the grip, under the palm.

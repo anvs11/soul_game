@@ -91,6 +91,13 @@ namespace Game.Tests
                 for(int i=0;i<2;i++)
                 {
                     var arm=rig.Hands[i];
+                    if(degrees>=60 && degrees<=120)
+                    {
+                        Assert.AreEqual(2,OfficerRig.Face(dir));
+                        Assert.Less(arm.Elbow.y,arm.Shoulder.y);
+                        Assert.Less(arm.Muzzle.y,arm.Shoulder.y+.78f,"Rear aim above cap");
+                        Assert.Greater(Mathf.Abs(arm.Elbow.x-body.transform.position.x),.91f);
+                    }
                     Assert.That(Vector2.Dot(dir,arm.Barrel),Is.GreaterThan(.999f));
                     if(degrees>0)
                         Assert.That(Vector3.Distance(last[i],arm.Muzzle),Is.LessThan(.18f),$"arm {i} at {degrees}");
