@@ -28,6 +28,8 @@ namespace Game.AI
                 portrait=new GameObject("CITY Boss").AddComponent<SpriteRenderer>();
                 portrait.transform.SetParent(transform,false);
                 portrait.sortingOrder=3;
+                if(district==3)
+                    GetComponentInParent<Game.StreetMap.StreetMapScreen>()?.GetComponentInChildren<Game.StreetMap.SewerLighting>()?.Track(portrait);
                 lastFoot=transform.position;
             }
             var foot=(Vector2)transform.position;
@@ -58,6 +60,7 @@ namespace Game.AI
             {
                 raised=phase is Phase.Absorb or Phase.Flood or Phase.VineWindup;
                 portrait.color=Skin.color;
+                if(!roll)step=Mathf.RoundToInt(Mathf.Sin(clock*(raised?10:4)));
                 if(CoreOpen)
                 {
                     float pulse=.5f+.5f*Mathf.Sin(clock*12);
@@ -68,6 +71,12 @@ namespace Game.AI
             portrait.sprite=HeavyFrames.Body(district,Stage,face,step,raised,roll);
             CityBossScaleStudy.ApplyScale(portrait,ProductionScale);
             CityBossScaleStudy.Apply(portrait);
+            if(district==3 && CoreOpen)
+            {
+                nucleus.sprite=HeavyFrames.ExposedCore();
+                nucleus.transform.localPosition=portrait.transform.localPosition-
+                    Vector3.up*(17f/32*portrait.transform.localScale.y);
+            }
             if(district is 1 or 2)ShowHeldMelee();
             if(district==0) PoseOfficer(roll,step);
             if(district==1) PoseBlade(false);
@@ -153,6 +162,23 @@ namespace Game.AI
             for(int j=-3;j<=3;j++)p.Line(x+2*j,58,1,-10+2*Mathf.Abs(j),j%2==0?Snow:Ice,2);
             p.Oval(x,59,5,2,Ink);
         }
+        private static Sprite heart;
+        internal static Sprite ExposedCore()
+        {
+            if(heart!=null)return heart;
+            var p=new CityPixels(32,32);
+            p.Oval(16,16,15,15,0xff6824,135);
+            p.Oval(16,16,11,11,0xf96524);
+            p.Oval(16,16,8,9,0xffd66a);
+            p.Oval(15,17,5,7,0xffffff);
+            for(int i=-1;i<=1;i+=2)
+            {
+                p.Line(16+11*i,15,4*i,0,0xffffff,2);
+                p.Line(15,16+11*i,0,4*i,0xffffff,2);
+            }
+            return heart=p.Unit("CITY exposed core");
+        }
+
         private static void Recluse(CityPixels p,int stage,int face,int step,bool raised)
         {
             int sap=stage==1?0x9fe128:stage==2?0xd4e22c:0xffb52b;
@@ -160,14 +186,27 @@ namespace Game.AI
             for(int i=-1;i<=1;i+=2)
             for(int k=0;k<4;k++)
             {
-                int a=52+i*(24+k*5),y=k*18+10+(raised?8:step*i*3);
+                int curl=step*i*(k%2==0?1:-1);
+                int a=52+i*(24+k*5+curl*2),y=k*18+10+(raised?8:0)+curl*3;
                 p.Line(47,31,i*(24+k*5),y-35,Ink,10);
                 p.Line(49,33,i*(24+k*5),y-35,bark,6);
                 p.Line(a-4,y,i*(7-k),k*6-7,Ink,7);
                 p.Line(a-2,y,i*(7-k),k*6-7,moss,4);
                 p.Line(a-1,y+2,i*(7-k),k*6-7,sap,1);
                 Round(p,a,y,6,6,bark,moss);
-                if(stage==3)p.Line(a,y,i*6,7,sap,2);
+                p.Line(a-2,y+2,i*4,2,0xd3e579,2);
+                p.Line(a-1,y-2,-i*6,-4,0xa9b157);
+                if(stage>=2)
+                {
+                    p.Line(a,y,i*6,7+curl,sap,2);
+                    p.Oval(a,y+3,3,3,sap);
+                    p.Box(a-1,y+4,2,2,0xffffbd);
+                }
+                if(stage==3)
+                {
+                    p.Line(a,y+2,-i*3,11+curl,0xe3753a,3);
+                    p.Line(a,y+4,-i*3,10+curl,0xffdf62);
+                }
             }
             Round(p,52,39,30,30,bark,moss);
             for(int j=-3;j<=3;j++)
@@ -189,6 +228,18 @@ namespace Game.AI
             }
             Round(p,52,31,15,14,bark,Ink);
             for(int i=-1;i<=1;i+=2)p.Line(52,30,i*9,8,sap,2);
+            for(int i=-1;i<=1;i+=2)
+            {
+                p.Line(52+i*12,32,i*4,-11,0x958646,2);
+                p.Line(52+i*16,22,i*4,7,sap);
+                p.Line(x+i*7,74,i*7,stage*4+step*i,sap,2);
+                if(face==2)continue;
+                p.Glow(x+i*6,65,10,sap,.68f);
+                p.Oval(x+i*5,65,2,3,0xffffae);
+            }
+            p.Oval(52,31,5+stage+step,5+stage+step,sap);
+            p.Oval(52,32,3,4,0x303524);
+            p.Line(51,30,1,4,0xfcffa3,2);
             p.Glow(52,31,18,sap,.42f);
         }
 

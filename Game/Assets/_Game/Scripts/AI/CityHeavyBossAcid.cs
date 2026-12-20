@@ -57,12 +57,41 @@ namespace Game.AI
             PlaceGround(HeroPosition+offset,1.45f,.85f,AcidLifetime,false,true);
         }
 
+        private static Texture2D bark;
+        private static Texture2D VineSkin()
+        {
+            if(bark!=null)return bark;
+            var p=new Game.UI.CityPixels(48,24);
+            for(int x=0;x<48;x++)
+            {
+                int y=12+Mathf.RoundToInt(2*Mathf.Sin(x*Mathf.PI/24));
+                p.Oval(x,12,1,11,0xdbe883,53);
+                p.Box(x,0,1,1,0xc3ca84);
+                p.Box(x,23,1,1,0xc3ca84);
+                p.Box(x,y-5,1,10,0x443650);
+                p.Box(x,y-3,1,7,0x8a834d);
+                p.Box(x,y+2,1,1,0xfffdcc);
+            }
+            for(int j=0;j<3;j++)
+            {
+                int x=5+16*j,s=j==1?-1:1;
+                p.Line(x,12,5,10*s,0x4a3641,3);
+                p.Line(x+1,13,5,9*s,0xffeca3);
+                p.Oval(x,12,4,4,0x4e3b46);
+                p.Oval(x,13,3,3,0xe6e495);
+                p.Box(x-1,14,2,1,0xffffff);
+            }
+            bark=p.Finish("Thorn and sap");
+            bark.wrapModeU=TextureWrapMode.Repeat;
+            return bark;
+        }
+
         private void StartVines()
         {
             aim = FacingHero();
             SignalWarning();
             Switch(Phase.VineWindup,1);
-            if (vineMaterial == null) vineMaterial = new Material(Shader.Find("Sprites/Default"));
+            if (vineMaterial == null) vineMaterial = new Material(Shader.Find("Sprites/Default")) {mainTexture=VineSkin()};
             int count = Stage == 2 ? 5 : 8;
             for (int i=0;i<count;i++)
             {
@@ -74,10 +103,11 @@ namespace Game.AI
                 var line = new GameObject("Лоза").AddComponent<LineRenderer>();
                 line.transform.SetParent(transform.parent,false);
                 line.sharedMaterial = vineMaterial;
+                line.textureMode=LineTextureMode.Tile;
                 line.sortingOrder = 2;
                 line.positionCount = path.Length;
                 line.startWidth = line.endWidth = 2f*(width+.32f);
-                line.startColor = line.endColor = Color.yellow;
+                line.startColor = line.endColor = new Color(1,.54f,.18f,.59f);
                 for (int j=0;j<=steps;j++)
                 {
                     float d = length*j/steps;
@@ -114,11 +144,17 @@ namespace Game.AI
             {
                 var vine = vines[i];
                 float age = clock-vine.born;
-                if (age < 0) continue;
+                if(age<0)
+                {
+                    vine.line.startColor=vine.line.endColor=new Color(1,.48f,.13f,.54f+.3f*Mathf.Abs(Mathf.Sin(age*9)));
+                    continue;
+                }
                 if (age >= 10) { Destroy(vine.line.gameObject); vines.RemoveAt(i); continue; }
                 bool live = age < 5;
                 vine.line.startWidth = vine.line.endWidth = 2f*(vine.width+.32f);
-                vine.line.startColor = vine.line.endColor = live ? new Color(.6f,1,.21f) : new Color(.58f,.44f,.24f);
+                vine.line.startColor = vine.line.endColor = live ?
+                    new Color(.68f+.16f*Mathf.Sin(age*8),1,.38f) :
+                    new Color(.74f,.52f,.37f,Mathf.Lerp(.95f,.48f,Mathf.Clamp01(age-9)));
                 if (!Touches(vine,HeroPosition)) continue;
                 if (live && !bound[vine.cast])
                 {

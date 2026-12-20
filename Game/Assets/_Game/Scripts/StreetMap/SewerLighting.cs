@@ -6,6 +6,9 @@ namespace Game.StreetMap
     internal sealed class SewerLighting : MonoBehaviour
     {
         private Transform hero;
+        private SpriteRenderer shell;
+        private static readonly int Organism=Shader.PropertyToID("_Organism");
+        internal void Track(SpriteRenderer body)=>shell=body;
         private Material darkness;
         private static readonly int Lantern = Shader.PropertyToID("_Lantern");
 
@@ -31,7 +34,15 @@ namespace Game.StreetMap
 
         private void LateUpdate()
         {
-            if (hero != null && darkness != null) darkness.SetVector(Lantern, hero.position);
+            if(darkness==null)return;
+            if(hero!=null)darkness.SetVector(Lantern,hero.position);
+            Vector4 glow=Vector4.zero;
+            if(shell!=null && shell.enabled && shell.gameObject.activeInHierarchy)
+            {
+                var point=shell.transform.position;
+                glow=new Vector4(point.x,point.y,1,0);
+            }
+            darkness.SetVector(Organism,glow);
         }
 
         private void OnDestroy()

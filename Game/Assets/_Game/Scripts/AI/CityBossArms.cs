@@ -8,7 +8,7 @@ namespace Game.AI
         private readonly CityLimb[] arms=new CityLimb[2];
         private readonly SpriteRenderer[] fists=new SpriteRenderer[2], flashes=new SpriteRenderer[2];
         private float saluteUntil, muzzleTime=-10;
-        internal float ProductionScale=>district==0?OfficerRig.PortraitScale:district is 1 or 2?1.3f:1f;
+        internal float ProductionScale=>district==0?OfficerRig.PortraitScale:district is 1 or 2?1.3f:1.2f;
 
         private void HideArms()
         {
