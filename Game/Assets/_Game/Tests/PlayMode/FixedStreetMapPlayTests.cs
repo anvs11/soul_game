@@ -2094,7 +2094,7 @@ namespace Game.Tests
         [UnityTest] public IEnumerator CityArt_Frost()=>ReviewBoss(1);
         [UnityTest] public IEnumerator CityArt_Giant()=>ReviewBoss(2);
         [UnityTest] public IEnumerator CityArt_Recluse()=>ReviewBoss(3);
-        private static void CaptureCity(Vector2 center,string label,float size,int width=1280)
+        private static void CaptureCity(Vector2 center,string label,float size,int width=1280,int height=0)
         {
             if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             string test=TestContext.CurrentContext.Test.Name;
@@ -2106,7 +2106,7 @@ namespace Game.Tests
             var zoom=camera.orthographicSize;
             var target=camera.targetTexture;
             var active=RenderTexture.active;
-            int height=width*9/16;
+            if(height==0)height=width*9/16;
             var frame=RenderTexture.GetTemporary(width,height,24);
             var pixels=new Texture2D(width,height,TextureFormat.RGB24,false);
             try

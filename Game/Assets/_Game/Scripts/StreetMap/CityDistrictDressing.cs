@@ -140,13 +140,14 @@ namespace Game.StreetMap
                 tile("Посадочная отметка", center + Vector2.right * side * .75f,
                     new Vector2(.20f,2), paint, -6);
 
-            var wreck = center + new Vector2(4, 1);
-            tile("Корпус вертолёта", wreck + Vector2.right * 1.35f,
-                new Vector2(2.7f,1.35f), new Color(.30f,.39f,.39f), -3);
-            tile("Стекло кабины", wreck + Vector2.right * .48f,
-                new Vector2(.70f,1.09f), new Color(.15f,.23f,.27f), -2);
-            tile("Хвост вертолёта", wreck + Vector2.right * 3.08f,
-                new Vector2(1.4f,.42f), new Color(.24f,.29f,.30f), -3);
+            var floor = tile("Плиты кровли", center, RoofArenaHalf*2, Color.white, -7);
+            floor.GetComponent<SpriteRenderer>().sprite=CityRoofArt.Deck();
+            floor.transform.localScale=Vector3.one*28;
+            var wreck = tile("Корпус вертолёта", center + new Vector2(5.35f,1),
+                new Vector2(7.2f,5.6f),Color.white,-3);
+            wreck.GetComponent<SpriteRenderer>().sprite=CityRoofArt.Wreck();
+            wreck.transform.localScale=Vector3.one*7.2f;
+            wreck.transform.rotation=Quaternion.Euler(0,0,-13);
             // POLISH-06: the old overhead wire sat inside the combat floor; keep it as the
             // rooftop service run just outside the north parapet instead.
             tile("Провода", center + Vector2.up * (RoofArenaHalf.y + 2.45f), new Vector2(8,.08f), new Color(.20f,.22f,.24f), -4);
@@ -155,7 +156,7 @@ namespace Game.StreetMap
 
         // POLISH-06: visual-only rooftop dressing for the Giant arena. Every element added here
         // is checked to sit outside RoofArenaHalf and creates no collider, so arena geometry,
-        // physics and the boss fight are untouched. User-facing helicopter art is deferred to Astra.
+        // physics and the boss fight are untouched. The painted deck and wreck are separate.
         private static Vector2? DressRoofExterior(Vector2 center,
             System.Func<string, Vector2, Vector2, Color, int, GameObject> tile,
             System.Func<Vector2, Vector2, bool> keep)

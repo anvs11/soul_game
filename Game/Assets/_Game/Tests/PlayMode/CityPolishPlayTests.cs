@@ -1148,6 +1148,11 @@ namespace Game.Tests
                 Assert.That(interior.Contains(collider.bounds.center), Is.False,
                     collider.name + " must not be placed inside the arena core.");
 
+            CaptureCity(arena, "roof-route", 6.5f);
+            CaptureCity(arena+Vector2.right*11, "roof-east", 6.5f,1024,768);
+            CaptureCity(arena+Vector2.up*10, "roof-north", 6.5f,960,540);
+            CaptureCity(arena+Vector2.left*11, "roof-west", 6.5f,960,540);
+            CaptureCity(arena+Vector2.down*10, "roof-south", 6.5f,960,540);
             CaptureCity(arena, "roof-overview", 19f, 1280);
             CaptureCity(entry, "roof-exit", 8f, 1280);
             string dir = CityVisualDiagnostics.CaptureDirectory("roof", CityVisualDiagnostics.ScaleVariant,
@@ -1230,6 +1235,14 @@ namespace Game.Tests
                 for (int i = 0; i < 8; i++) yield return null;
                 CaptureCity(boss.transform.position, "roof-combat-0", 6.5f, 1280);
                 for (int i = 0; i < 24; i++) yield return null;
+                foreach(string part in new[]{"Плиты кровли","Корпус вертолёта"})
+                {
+                    var item=GameObject.Find(part);
+                    Assert.IsNull(item.GetComponent<Collider2D>());
+                    Assert.Less(item.GetComponent<SpriteRenderer>().sortingOrder,0);
+                }
+                CaptureCity(center+Vector2.right*5,"roof-wreck",3,960);
+                CaptureCity(center,"roof-compact",6.5f,800,600);
                 CaptureCity(center, "roof-combat-1", 9f, 1280);
                 Assert.That(boss.Stage, Is.EqualTo(2), "Giant phase progression must keep working.");
                 Assert.That(screen.Rooms[0].State.AliveCount, Is.EqualTo(1));
