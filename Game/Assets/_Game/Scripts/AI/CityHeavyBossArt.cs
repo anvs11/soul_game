@@ -71,6 +71,7 @@ namespace Game.AI
             if(district is 1 or 2)ShowHeldMelee();
             if(district==0) PoseOfficer(roll,step);
             if(district==1) PoseBlade(false);
+            if(district==2) PoseGiant();
             if(district==0 && phase==Phase.Windup && cue!=null)
                 cue.color=new Color(1,.48f,.12f,.25f+.18f*Mathf.Clamp01(1-(actionAt-clock)/.7f));
         }
@@ -207,18 +208,23 @@ namespace Game.AI
             Round(p,52,48,31,26,Shade,Skin);
             for(int i=-1;i<=1;i+=2)
             {
-                int a=52+i*31,b=raised?42:31+i*step*4;
-                p.Line(a-5,56,-i*10,-24,Ink,8);
-                Round(p,a,b+4,12,15,Shade,Skin);
-                p.Frame(a-10,b-1,21,12,Steel,Ink,Rim);
-                Round(p,a,b-5,10,8,Deep,0x524446);
+                int a=52+i*31;
+                int top=raised?68:65;
+                p.Frame(a-10,41,20,19,Deep,Ink,Steel);
+                p.Line(a-6,43,i*5,10,edge,3);
                 Round(p,a,58,16,16,Deep,armor);
-                p.Line(a-10,65,11,5,edge,2);
+                p.Line(a-10,top,11,5,edge,2);
+                p.Line(a-12,54,9,-7,Ink,2);
+                p.Line(a-11,56,9,-6,Steel,2);
+                p.Frame(a-7,59,12,5,Deep,Ink,Steel);
+                p.Line(a-4,61,4,0,Gold,2);
                 for(int k=-1;k<=1;k++)p.Box(a+k*7,54+Mathf.Abs(k)*2,3,3,Gold);
                 p.Line(52+i*20,60,-i*8,-29,Ink,7);
                 p.Line(53+i*20,60,-i*8,-29,0x573637,4);
             }
             p.Frame(28,27,48,9,Deep,Ink,Steel);
+            p.Frame(41,40,22,12,Deep,Ink,Rim);
+            for(int j=0;j<4;j++)p.Frame(42+5*j,41,5,10,0x805038,Ink,Gold);
             for(int j=0;j<5;j++)p.Frame(30+j*9,26,8,10,armor,Ink,edge);
             if(face==2)p.Frame(35,42,34,29,Steel,Ink,Rim);
             Round(p,x,69,18,18,Deep,Steel);
@@ -226,7 +232,7 @@ namespace Game.AI
             if(face==2)return;
             for(int i=-1;i<=1;i+=2)
             {
-                Round(p,x+i*7,71,7,7,0xb44224,Gold);
+                Round(p,x+i*7,71,7,7,0x912427,0xff3220);
                 p.Box(x+i*7-2,70,3,4,0xfffbc5);
                 Round(p,x+i*10,57,6,6,Deep,Steel);
             }

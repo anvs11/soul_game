@@ -144,7 +144,7 @@ namespace Game.AI
             heldMelee.sprite = district == 1 ? CityActorArt.Marlin : CityActorArt.Blade;
             heldMelee.sortingOrder = Skin.sortingOrder + 1;
             bool usingHeavyWeapon = phase is Phase.Equip or Phase.Minigun or Phase.Reload or Phase.Rockets;
-            if (usingHeavyWeapon) { heldMelee.enabled = false; DrawHeavy(); return; }
+            if (usingHeavyWeapon) { heldMelee.enabled = false; return; }
             Vector2 heading = phase == Phase.Windup ? aim : FacingHero();
             float angle = Mathf.Atan2(heading.y, heading.x) * Mathf.Rad2Deg;
             if (phase == Phase.Windup)
@@ -288,6 +288,7 @@ namespace Game.AI
             if (clock < actionAt) return;
             Vector2 side = Vector2.Perpendicular(FacingHero()) * (sequence % 2 == 0 ? -.38f : .38f);
             RocketCount++;
+            muzzleTime=clock;
             PlaceGround(HeroPosition + side, 2, .65f, 2, false);
             sequence++;
             if (sequence == 10) BeginCrows();
@@ -360,7 +361,9 @@ namespace Game.AI
                 CityActorArt.Get("impact",Color.white,new[]{"oo........","owoooooooo","orwwwccrwo","owoooooooo","oo........"});
             payload.sortingOrder=9;
             ground.Add(new GroundEffect { Center = landing, Marker = marker, Delay = clock + delay,
-                Origin = Body.position, Start = clock, Payload = payload,
+                Origin = district==2 && guns[sequence%2]!=null ?
+                    (Vector2)(guns[sequence%2].transform.position+guns[sequence%2].transform.right*.84f) :
+                    Body.position, Start = clock, Payload = payload,
                 BaseScale = marker.transform.localScale.x, BaseColor = marker.color,
                 Lifetime = lifetime, Radius = radius, Poison = poison, Acid = acid, Batch = sequence });
         }
@@ -430,8 +433,9 @@ namespace Game.AI
         {
             Vector2 heading = Quaternion.Euler(0, 0, angle) * direction;
             var request = new ProjectileSpawnRequest(Body.position, heading, speed, 2.6f, .15f,
-                World | (1 << HeroMotor.gameObject.layer), ActorId, CombatFaction.Enemy, new DamagePacket(ActorId, damage));
-            pool.TrySpawn(in request);
+                World | (1 << HeroMotor.gameObject.layer), ActorId, CombatFaction.Enemy, new DamagePacket(ActorId, damage),
+                barrelLength:district==2?1.55f:0);
+            if(pool.TrySpawn(in request) && district==2)muzzleTime=clock;
         }
 
         private Vector2 FacingHero() => ToHero.sqrMagnitude > .0001f ? ToHero.normalized : Vector2.down;
