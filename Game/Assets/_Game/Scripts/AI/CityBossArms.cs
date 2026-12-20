@@ -39,7 +39,7 @@ namespace Game.AI
             var f=flashes[i]??=CreateMarker("CITY muzzle",Color.white);
             f.sprite=CityIcons.Get("Spark");
             f.sortingOrder=6;
-            f.enabled=clock-muzzleTime<.055f;
+            f.enabled=district==0?policeShots[i].Fired && clock-policeShots[i].At<.055f:clock-muzzleTime<.055f;
             f.transform.localPosition=tip;
             f.transform.localScale=Vector3.one*size;
             f.color=new Color(1,.72f,.24f);
@@ -125,11 +125,17 @@ namespace Game.AI
             Vector2 direction = phase == Phase.Spin ? (Vector2)(Quaternion.Euler(0,0,SpinDegrees)*Vector3.right) :
                 phase == Phase.Windup ? aim : FacingHero();
             bool reload = phase == Phase.PoliceReload;
-            officer.Draw(direction, phase is Phase.StreetBurst or Phase.Spin, step,
-                clock-muzzleTime, reload ? 1-(actionAt-clock)/CityBossTuning.PoliceReload : -1,
-                Mathf.Clamp01((saluteUntil-clock)/.46f));
+            bool flash=policeShots[0].Fired && clock-policeShots[0].At<.055f ||
+                       policeShots[1].Fired && clock-policeShots[1].At<.055f;
+            officer.Draw(direction, flash || phase is Phase.StreetBurst or Phase.Spin, step,
+                0, reload && !flash ? 1-(actionAt-clock)/CityBossTuning.PoliceReload : -1,
+                Mathf.Clamp01((saluteUntil-clock)/.46f),policeShots,clock);
             for(int i=0;i<2;i++)
-                Flash(i,transform.InverseTransformPoint(officer.Hands[i].Muzzle),.65f);
+            {
+                var arm=officer.Hands[i];
+                Flash(i,transform.InverseTransformPoint(arm.Muzzle),.65f);
+                flashes[i].transform.rotation=Quaternion.Euler(0,0,Vector2.SignedAngle(Vector2.right,arm.Barrel));
+            }
         }
     }
 }

@@ -7,6 +7,7 @@ namespace Game.AI
     {
         private readonly CityShieldGuard[] guards = new CityShieldGuard[CityBossTuning.MaxSummons];
         private readonly SpriteRenderer[] guns = new SpriteRenderer[2];
+        private readonly OfficerRig.Shot[] policeShots=new OfficerRig.Shot[2];
         private int summoned;
         internal int Reinforcements => summoned + ratsCalled;
         internal float SpinDegrees { get; private set; }
@@ -59,7 +60,11 @@ namespace Game.AI
                 Vector2 direction = spin ? heading : (HeroPosition-origin).normalized;
                 var shot = new ProjectileSpawnRequest(origin,direction,7,4,.12f,World|(1<<HeroMotor.gameObject.layer),
                     ActorId,CombatFaction.Enemy,new DamagePacket(ActorId,15,protectionSecondsOverride:.1f));
-                if(pool.TrySpawn(in shot)) muzzleTime=clock;
+                if(pool.TrySpawn(in shot))
+                {
+                    int arm=Mathf.Abs(heading.y)>.707f?(heading.y>0?1-i:i):(heading.x>=0?i:1-i);
+                    policeShots[arm]=new OfficerRig.Shot { At=clock, Direction=direction, Fired=true };
+                }
             }
             shotAt += spin ? .08f : .12f;
             if (!spin && ++sequence == CityBossTuning.Pairs) ReloadPolice();
@@ -98,6 +103,7 @@ namespace Game.AI
         private void ClearPolice()
         {
             officer?.Hide();
+            System.Array.Clear(policeShots,0,policeShots.Length);
             foreach (var guard in guards)
                 if (guard != null) { guard.gameObject.SetActive(false); Destroy(guard.gameObject); }
             foreach (var gun in guns) if (gun != null) gun.enabled = false;

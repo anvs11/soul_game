@@ -35,6 +35,7 @@ namespace Game.Tests
             camera.targetTexture=RenderTexture.GetTemporary(Size,Size,24,RenderTextureFormat.ARGB32);
             pixels=new Texture2D(Size,Size,TextureFormat.RGBA32,false);
             var rig=new OfficerRig(body);
+            CheckRotation(body,rig);
             string folder=Path.Combine(CityVisualDiagnostics.ResultsRoot(),"officer",CityVisualDiagnostics.RunId);
             Directory.CreateDirectory(folder);
             using var log=new StreamWriter(Path.Combine(folder,"contact.csv"));
@@ -75,6 +76,37 @@ namespace Game.Tests
                 }
                 yield return null;
             }
+        }
+
+        private static void CheckRotation(SpriteRenderer body,OfficerRig rig)
+        {
+            body.transform.localScale=OfficerRig.BodyScale*OfficerRig.PortraitScale;
+            var last=new Vector3[2];
+            for(int degrees=0;degrees<=360;degrees++)
+            {
+                Vector2 dir=Quaternion.Euler(0,0,degrees)*Vector2.right;
+                body.flipX=dir.x<0;
+                body.sprite=HeavyFrames.Body(0,1,OfficerRig.Face(dir),0,false,false);
+                rig.Draw(dir,true,0,1,-1,0);
+                for(int i=0;i<2;i++)
+                {
+                    var arm=rig.Hands[i];
+                    Assert.That(Vector2.Dot(dir,arm.Barrel),Is.GreaterThan(.999f));
+                    if(degrees>0)
+                        Assert.That(Vector3.Distance(last[i],arm.Muzzle),Is.LessThan(.18f),$"arm {i} at {degrees}");
+                    last[i]=arm.Muzzle;
+                }
+            }
+            body.flipX=false;
+            rig.Draw(Vector2.right,true,0,1,-1,0);
+            var fixedHand=rig.Hands[1].Wrist;
+            var fireHand=rig.Hands[0].Wrist;
+            var shots=new OfficerRig.Shot[2];
+            shots[0]=new OfficerRig.Shot {Fired=true,Direction=new Vector2(1,.3f).normalized};
+            rig.Draw(Vector2.right,true,0,1,-1,0,shots,.01f);
+            Assert.That(Vector2.Dot(rig.Hands[0].Barrel,shots[0].Direction),Is.GreaterThan(.999f));
+            Assert.That(Vector3.Distance(fixedHand,rig.Hands[1].Wrist),Is.LessThan(.001f));
+            Assert.That(Vector3.Distance(fireHand,rig.Hands[0].Wrist),Is.GreaterThan(.05f));
         }
 
         // Enlarge the exact same camera pixels, without rerendering a different pose.

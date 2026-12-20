@@ -9,7 +9,9 @@ namespace Game.AI
         private SpriteRenderer portrait;
         private Vector2 lastFoot;
         private float stride;
-        internal string ArtPhase => phase.ToString();
+        // A coroutine may run between the physics tick and LateUpdate.
+        private Phase renderedPhase;
+        internal string ArtPhase => renderedPhase.ToString();
         internal SpriteRenderer Portrait => portrait;
 
         private void LateUpdate()
@@ -32,6 +34,7 @@ namespace Game.AI
             float travel=Vector2.Distance(foot,lastFoot);
             lastFoot=foot;
             if(Time.timeScale==0 && portrait.sprite!=null) return;
+            renderedPhase=phase;
             stride+=travel*4;
             int step=travel>.001f ? Mathf.RoundToInt(Mathf.Sin(stride)) : 0;
             Vector2 look=phase==Phase.Spin?(Vector2)(Quaternion.Euler(0,0,SpinDegrees)*Vector2.right):

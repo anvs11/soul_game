@@ -31,11 +31,18 @@ namespace Game.AI
         // Wrist targets relative to the shoulder. South, SE, east, NE, north.
         // Mirroring swaps the leading shoulder, not the grip within the hand.
         private static readonly Vector2[] Near={
-            new(-5,-31),new(20,-26),new(28,-20),new(3,34),new(-10,33)};
+            new(-11,-22),new(20,-26),new(28,-20),new(5,34),new(-10,33)};
         private static readonly Vector2[] Far={
-            new(5,-31),new(24,-21),new(34,-8),new(27,19),new(10,33)};
+            new(11,-22),new(24,-21),new(34,-8),new(27,19),new(10,33)};
 
-        internal void Draw(Vector2 aim,bool firing,int step,float elapsed,float reload,float salute)
+        internal struct Shot
+        {
+            internal float At;
+            internal Vector2 Direction;
+            internal bool Fired;
+        }
+
+        internal void Draw(Vector2 aim,bool firing,int step,float elapsed,float reload,float salute, Shot[] shots=null,float clock=0)
         {
             plane.gameObject.SetActive(true);
             float sign=body.flipX?-1:1;
@@ -46,11 +53,15 @@ namespace Game.AI
             float angle=Mathf.Atan2(aim.y,Mathf.Abs(aim.x))*Mathf.Rad2Deg;
             float t=Mathf.Clamp((angle+90)/45,0,4);
             int k=Mathf.Min(3,(int)t);
+            float vertical=Mathf.SmoothStep(0,1,1-Mathf.Abs(aim.x)/.6f);
             for(int i=0;i<2;i++)
             {
                 float side=i==0?-1:1;
-                float kick=Mathf.Clamp01(1-elapsed/(.105f+i*.022f));
-                float call=i==1?Mathf.Sin(Mathf.PI*salute):0;
+                int physical=sign>0?i:1-i;
+                Shot shot=shots==null?default:shots[physical];
+                float age=shots==null?elapsed:shot.Fired?clock-shot.At:10;
+                float kick=Mathf.Clamp01(1-age/(.105f+physical*.022f));
+                float call=physical==1 && !firing?Mathf.Sin(Mathf.PI*salute):0;
                 var shoulder=new Vector2(side*(25+4*Mathf.Abs(aim.y)),3*aspect);
                 var keys=i==0?Near:Far;
                 Vector2 reach=Vector2.Lerp(keys[k],keys[k+1],t-k);
@@ -72,26 +83,36 @@ namespace Game.AI
                 float drop=0;
                 if(reload>=0)
                 {
-                    float lift=Mathf.Sin(Mathf.PI*Mathf.Clamp01(reload*1.35f-.35f*i));
+                    float lift=Mathf.Sin(Mathf.PI*Mathf.Clamp01(reload*1.35f-.35f*physical));
                     reach=new Vector2(i==0?16:27,-28+lift*8+aim.y*3);
                     pitch=-20+lift*30+angle*.12f;
                     drop=lift*lift;
                 }
+                if(!firing)
+                {
+                    reach=Vector2.Lerp(reach,new Vector2(side*13,-20+drop*6),vertical);
+                    pitch=Mathf.Lerp(pitch,-90,vertical);
+                }
                 reach+=new Vector2(-4,12)*call;
                 reach-=new Vector2(Mathf.Abs(aim.x),aim.y)*kick*4;
-                Hands[i].Pose(shoulder,reach,side,pitch+kick*13+call*56,drop);
+                // During the flash retain the direction of the actual projectile.
+                if(shot.Fired && age<.055f)
+                    pitch=Mathf.Atan2(shot.Direction.y,sign*shot.Direction.x)*Mathf.Rad2Deg;
+                else pitch+=kick*13+call*56;
+                Hands[physical].Pose(shoulder,reach,side,pitch,drop,vertical);
             }
         }
 
         internal sealed class Arm
         {
             private const float Upper=17, Lower=19;
-            private readonly SpriteRenderer sleeve, forearm, magazine, patch, palm;
+            private readonly SpriteRenderer sleeve, forearm, magazine, patch, palm, slide;
             internal readonly SpriteRenderer Grip, Fingers;
             internal Vector3 Shoulder=>sleeve.transform.position;
             internal Vector3 Elbow=>forearm.transform.position;
             internal Vector3 Wrist=>forearm.transform.TransformPoint(Vector3.right*Lower);
-            internal Vector3 Muzzle=>Grip.transform.TransformPoint(new Vector3(24,8));
+            internal Vector3 Muzzle=>slide.transform.TransformPoint(new Vector3(24,8));
+            internal Vector2 Barrel=>slide.transform.TransformVector(Vector3.right).normalized;
 
             internal Arm(Transform root,int order)
             {
@@ -101,7 +122,7 @@ namespace Game.AI
                 palm=Part(root,OfficerInk.Palm,order+3);
                 magazine=Part(palm.transform,OfficerInk.Magazine,order+4);
                 Grip=Part(palm.transform,OfficerInk.Handle,order+5);
-                Part(palm.transform,OfficerInk.Slide,order+6);
+                slide=Part(palm.transform,OfficerInk.Slide,order+6);
                 Fingers=Part(palm.transform,OfficerInk.Fingers,order+7);
             }
 
@@ -114,7 +135,7 @@ namespace Game.AI
                 return r;
             }
 
-            internal void Pose(Vector2 shoulder,Vector2 reach,float side,float pitch,float eject)
+            internal void Pose(Vector2 shoulder,Vector2 reach,float side,float pitch,float eject,float vertical)
             {
                 // Cosine rule with a fixed pole per arm. Restrict the inside elbow
                 // angle to 40..160 degrees, never stretch or invert either link.
@@ -133,6 +154,8 @@ namespace Game.AI
                 hand.localRotation=Quaternion.Euler(0,0,pitch);
                 // The wrist sits four pixels behind the grip, under the palm.
                 hand.localPosition=(Vector3)wrist+hand.localRotation*(Vector3.right*4);
+                // Foreshorten the side view towards a centred top view through vertical.
+                slide.transform.localPosition=Vector3.down*(8*vertical);
                 magazine.transform.localPosition=new Vector2(-3,-14)*eject;
             }
 
