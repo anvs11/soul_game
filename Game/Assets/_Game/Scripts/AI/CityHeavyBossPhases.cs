@@ -80,7 +80,6 @@ namespace Game.AI
                 }
             }
             clock += dt;
-            if (district != 3) ShowHeldMelee();
             if (district == 3) TickVines();
             if (phase != Phase.Absorb) TickGround();
             if (district == 1 && milestones > 0) TickFrost();

@@ -24,13 +24,17 @@ namespace Game.AI
         private void Hold(int i,Vector2 wrist,float width,float shoulderSpan,int color,int order=4)
         {
             var fist=fists[i]??=CityLimb.Part(portrait,"Grip",0x849060);
-            arms[i]??=new CityLimb(portrait,color,0x646148);
+            bool ice=district==1;
+            fist.sprite=CityLimb.Piece(2,ice?0x859d9c:0x756050);
+            arms[i]??=new CityLimb(portrait,color,ice?0x7295a6:0x58596b);
             int side=i==0?-1:1;
-            Vector2 shoulder=(Vector2)portrait.transform.localPosition+new Vector2(side*shoulderSpan,.11f);
+            Vector2 shoulder=(Vector2)portrait.transform.localPosition+(Vector2)(portrait.transform.localRotation*new Vector3(side*shoulderSpan,.11f));
             arms[i].Pose(shoulder,wrist,new Vector2(side*.32f,-.5f),width,order);
             fist.sortingOrder=order+2;
             fist.transform.localPosition=wrist;
-            fist.transform.localScale=Vector3.one*width*.85f;
+            fist.transform.localScale=Vector3.one*width*1.08f;
+            fist.flipX=i==1;
+            fist.transform.localRotation=Quaternion.Euler(0,0,Mathf.Clamp((wrist.y-arms[i].Elbow.y)*42,-42,42)*-side);
             fist.enabled=true;
         }
 
@@ -82,6 +86,8 @@ namespace Game.AI
             var blade=heldMelee.transform;
             Vector2 dir=blade.right;
             float side=dir.x<0?-1:1;
+            float lead=Mathf.Clamp(dir.x*2.7f,-1,1);
+            float drop=Mathf.Clamp01(-dir.y*2-1);
             float radius=giant?3.25f:2.5f;
             float wind=phase==Phase.Windup?Mathf.Clamp01((actionAt-clock)/(giant?.85f:.45f)):0;
             bool stab=!giant && strikes==2 && phase==Phase.Windup;
@@ -94,7 +100,11 @@ namespace Game.AI
             }
             float swing=phase==Phase.Windup?1:0;
             Vector2 center=portrait.transform.localPosition;
-            var baseGrip=center+new Vector2(side*(giant?.74f:.57f)*(1-swing),cast?.13f:-.21f);
+            float heave=stab?Mathf.Lerp(-8,9,wind):lead*(swing>0?8:3);
+            portrait.transform.localRotation=Quaternion.Euler(0,0,-heave);
+            var baseGrip=center+new Vector2(lead*(giant?.74f:.57f)*(1-swing)+
+                drop*(giant?1.1f:.82f)*(1-Mathf.Abs(lead))*(1-swing),
+                cast?.13f:Mathf.Lerp(-.21f,.16f,drop));
             float extension=stab?Mathf.Pow(1-wind,3):0;
             Vector2 grip=baseGrip+dir*(.26f+.18f*swing+extension*.74f);
             float length=giant?3.15f:2.56f;
@@ -107,12 +117,12 @@ namespace Game.AI
             blade.localPosition=grip+(giant?.37f:.295f)*length*dir;
             blade.localScale=Vector3.one*length;
             heldMelee.flipY=side<0;
-            heldMelee.sortingOrder=dir.y>.7f?1:5;
+            heldMelee.sortingOrder=5;
             int order=heldMelee.sortingOrder-1;
             for(int i=0;i<2;i++)
             {
-                float along=(i==0?-1:1)*side*(giant?.28f:.19f);
-                Hold(i,grip+dir*along,giant?.57f:.42f,giant?1.12f:.67f,giant?0x80423d:0x5883ad,order);
+                float along=(i==0?-1:1)*(giant?.28f:.19f);
+                Hold(i,grip+dir*along,giant?.65f:.49f,giant?1.12f:.67f,giant?0x80423d:0x5883ad,order);
             }
         }
 

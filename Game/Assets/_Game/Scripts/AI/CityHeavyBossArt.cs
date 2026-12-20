@@ -68,6 +68,7 @@ namespace Game.AI
             portrait.sprite=HeavyFrames.Body(district,Stage,face,step,raised,roll);
             CityBossScaleStudy.ApplyScale(portrait,ProductionScale);
             CityBossScaleStudy.Apply(portrait);
+            if(district is 1 or 2)ShowHeldMelee();
             if(district==0) PoseOfficer(roll,step);
             if(district==1) PoseBlade(false);
             if(district==0 && phase==Phase.Windup && cue!=null)
