@@ -149,6 +149,17 @@ namespace Game.AI
                 p.Line(a,y,-1,-(3+k%4),Blood,2);
                 p.Box(a-2,y,4,2,Blood);
             }
+            if(face==2)
+            {
+                p.Frame(35,21,35,34,Deep,Ink,Frost);
+                p.Line(39,53,24,-24,Steel,5);
+                p.Line(63,53,-24,-24,Steel,5);
+                p.Line(40,54,24,-24,Snow,2);
+                p.Line(64,54,-24,-24,Snow,2);
+                p.Frame(36,30,33,5,0x684554,Ink,0xb58a71);
+                p.Line(51,32,5,-10,Blood,3);
+                p.Line(51,32,-7,-7,Snow,2);
+            }
             Round(p,x,64,12,14,Shade,Skin);
             for(int i=-1;i<=1;i+=2)
             {

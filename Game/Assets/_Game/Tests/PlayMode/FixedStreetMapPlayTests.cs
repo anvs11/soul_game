@@ -1997,6 +1997,35 @@ namespace Game.Tests
 
         [UnityTest] public IEnumerator CityArt_Police()=>ReviewBoss(0);
 
+        [UnityTest]
+        public IEnumerator CityArt_Rear([Values(0,1,2)] int district)
+        {
+            var run=boot.Coordinator;
+            run.SetStage5Runtime(new Stage5Runtime(CityTestDirectory()));
+            run.StartRun(RunRequest.PracticeCityBoss(district));
+            yield return Until(()=>run.Phase==RunPhase.InArena);
+            var screen=Object.FindFirstObjectByType<StreetMapScreen>();
+            yield return Until(()=>screen.Rooms[0].State.AliveCount==1);
+            var boss=Object.FindFirstObjectByType<CityHeavyBoss>();
+            var hero=screen.Player.GetComponent<Rigidbody2D>();
+            screen.Player.GetComponent<DamageReceiver>().ApplyDamage(new DamagePacket(-1,1,protectionSecondsOverride:150));
+            float old=Time.captureDeltaTime;
+            try
+            {
+                Time.captureDeltaTime=.05f;
+                for(int i=0;i<90;i++)
+                {
+                    float angle=90-48*Mathf.Cos(i*Mathf.PI/45);
+                    Park(hero,(Vector2)boss.transform.position+(Vector2)(Quaternion.Euler(0,0,angle)*Vector3.right)*4);
+                    yield return null;
+                    CaptureCity(boss.transform.position,"rear-"+i.ToString("D2"),3.2f,640);
+                }
+            }
+            finally {Time.captureDeltaTime=old;}
+            screen.Leave();
+            yield return Until(()=>run.Phase==RunPhase.Home);
+        }
+
         private IEnumerator ReviewBoss(int district)
         {
             var run=boot.Coordinator;

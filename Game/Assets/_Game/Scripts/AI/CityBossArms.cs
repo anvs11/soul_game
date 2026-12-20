@@ -124,7 +124,7 @@ namespace Game.AI
             blade.localPosition=grip+(giant?.37f:.295f)*length*dir;
             blade.localScale=Vector3.one*length;
             heldMelee.flipY=side<0;
-            heldMelee.sortingOrder=5;
+            heldMelee.sortingOrder=dir.y>.58f && Look.y>.68f?portrait.sortingOrder-2:5;
             int order=heldMelee.sortingOrder-1;
             for(int i=0;i<2;i++)
             {
@@ -198,13 +198,14 @@ namespace Game.AI
                 center+=line*((pods?.28f:.56f)-recoil*.22f);
                 gun.transform.localPosition=center;
                 gun.transform.localScale=Vector3.one*(pods?1.69f:2.2f);
-                gun.sortingOrder=5;
+                gun.sortingOrder=forward.y>.68f?portrait.sortingOrder-2:5;
+                int armOrder=gun.sortingOrder-1;
                 Vector2 handle=-(Vector2)gun.transform.up*sign;
-                if(pods)Hold(i,center+handle*.23f-line*.25f,.66f,1.15f,0x8e473e);
+                if(pods)Hold(i,center+handle*.23f-line*.25f,.66f,1.15f,0x8e473e,armOrder);
                 else
                 {
-                    Hold(sign>0?0:1,center-line*.65f+handle*.22f,.64f,1.16f,0x8e473e);
-                    Hold(sign>0?1:0,center+line*.24f+handle*.15f,.64f,1.16f,0x8e473e);
+                    Hold(sign>0?0:1,center-line*.65f+handle*.22f,.64f,1.16f,0x8e473e,armOrder);
+                    Hold(sign>0?1:0,center+line*.24f+handle*.15f,.64f,1.16f,0x8e473e,armOrder);
                 }
                 if(fired)
                 {
