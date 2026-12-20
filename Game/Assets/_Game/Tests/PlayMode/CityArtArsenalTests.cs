@@ -95,9 +95,66 @@ namespace Game.Tests
                     Assert.AreEqual((CityFamily)id,controller.ActiveFamily);
                     Assert.IsTrue(sprites.Add(Game.UI.CityIcons.Get(controller.Icon,tier)));
                     Assert.AreEqual(new CityStats((CityFamily)id,tier).Capacity,controller.Effective.Capacity);
+                    var figure=hero.GetComponent<Game.UI.CityCombatFigure>();
+                    if(SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
+                    {
+                        for(int d=7;d>=0;d--)
+                        {
+                            controller.DiagnosticAim=(Vector2)(Quaternion.Euler(0,0,d*45)*Vector3.right);
+                            yield return null;
+                            figure.ApplyPoseNow();
+                            Assert.Greater(Vector2.Dot(controller.DiagnosticAim.Value,figure.Hands.Aim),.999f);
+                            AssertGripPixels(figure.Tool,figure.Hands.MainHand,id,tier,d);
+                            if(figure.Hands.HasSupport)AssertGripPixels(figure.Tool,figure.Hands.SupportHand,id,tier,d);
+                        }
+                        controller.DiagnosticAim=null;
+                    }
                     CaptureCity(hero.transform.position+Vector3.up*.2f,"tier-"+id+"-"+tier,1.35f,512);
                 }
             }
+        }
+
+        // Sample actual Unity texture alpha through both world transforms.
+        private static void AssertGripPixels(SpriteRenderer item,SpriteRenderer hand,int id,CityTier tier,int d)
+        {
+            Color32[] Read(SpriteRenderer r)
+            {
+                var tex=r.sprite.texture;
+                var rt=RenderTexture.GetTemporary(tex.width,tex.height,0,RenderTextureFormat.ARGB32);
+                var old=RenderTexture.active;
+                var copy=new Texture2D(tex.width,tex.height,TextureFormat.RGBA32,false);
+                try
+                {
+                    Graphics.Blit(tex,rt);
+                    RenderTexture.active=rt;
+                    copy.ReadPixels(new Rect(0,0,tex.width,tex.height),0,0);
+                    return copy.GetPixels32();
+                }
+                finally
+                {
+                    RenderTexture.active=old;
+                    RenderTexture.ReleaseTemporary(rt);
+                    Object.Destroy(copy);
+                }
+            }
+            var h=Read(hand);
+            var w=Read(item);
+            int hits=0, width=item.sprite.texture.width;
+            for(int j=0;j<h.Length;j++)
+            {
+                if(h[j].a<128)continue;
+                int n=hand.sprite.texture.width;
+                Vector2 v=(new Vector2(j%n+.5f,j/n+.5f)-hand.sprite.pivot)/hand.sprite.pixelsPerUnit;
+                if(hand.flipX)v.x=-v.x;
+                if(hand.flipY)v.y=-v.y;
+                Vector2 local=item.transform.InverseTransformPoint(hand.transform.TransformPoint(v));
+                if(item.flipX)local.x=-local.x;
+                if(item.flipY)local.y=-local.y;
+                var pixel=Vector2Int.FloorToInt(local*item.sprite.pixelsPerUnit+item.sprite.pivot);
+                if(pixel.x>=0 && pixel.y>=0 && pixel.x<width && pixel.y<item.sprite.texture.height
+                    && w[pixel.y*width+pixel.x].a>=128)hits++;
+            }
+            Assert.That(hits,Is.GreaterThanOrEqualTo(12),$"Missing grip {id}/{tier} direction {d} {hand.name}");
         }
 
         [UnityTest]

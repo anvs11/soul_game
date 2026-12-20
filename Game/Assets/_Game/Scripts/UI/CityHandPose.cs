@@ -35,7 +35,6 @@ namespace Game.UI
     {
         private readonly SpriteRenderer first,second,trail;
         private static readonly Sprite[] Draws=new Sprite[24], Sweeps=new Sprite[4];
-        private static Sprite glove;
         private readonly CityLimb firing, supportArm;
         private readonly SpriteRenderer magazine;
         internal Vector2 Muzzle {get; private set;}
@@ -74,15 +73,8 @@ namespace Game.UI
             firing=new CityLimb(a,0x297967,0x654032);
             supportArm=new CityLimb(a,0x20564e,0x50342e);
             magazine=CityLimb.Part(a,"Reload",0x586579);
-            if(glove==null)
-            {
-                var p=new CityPixels(8,8);
-                p.Frame(0,0,8,7,0x714431,0x1c1524,0xffd393);
-                p.Box(2,2,5,3,0xe29b62);
-                p.Box(1,1,2,4,0x47303a);
-                glove=p.Unit("CITY grip");
-            }
-            first.sprite=second.sprite=glove;
+            first.sprite=CityLimb.Piece(2,0xdf955f);
+            second.sprite=CityLimb.Piece(2,0xc17a54);
             first.transform.localScale=second.transform.localScale=Vector3.one*.2f;
         }
 
@@ -235,7 +227,9 @@ namespace Game.UI
             float cross=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.60f,-.04f,aim.x));
             float arcLift=4*cross*(1-cross);
             Vector3 socket=offset+new Vector3(high*Mathf.Lerp(-.32f,.59f,cross),
-                .105f+high*(.13f+.49f*arcLift),0);
+                .12f+high*(.18f+.49f*arcLift),0);
+            float low=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,1,-aim.y));
+            socket+=new Vector3(.38f*low,.18f*low,0);
             if(melee && w.Windup>0) socket+=Vector3.up*.39f;
             item.transform.localPosition=socket+rotation*Vector3.right*reach;
             float size=item.transform.localScale.x;
@@ -248,16 +242,29 @@ namespace Game.UI
             first.sortingLayerID=second.sortingLayerID=trail.sortingLayerID=item.sortingLayerID;
             first.sortingOrder=second.sortingOrder=item.sortingOrder+1;
             first.flipX=second.flipX=aim.x<0;
-            first.transform.localScale=second.transform.localScale=Vector3.one*.2f;
+            first.transform.localScale=second.transform.localScale=Vector3.one*.265f;
+            float curl=Mathf.Asin(Mathf.Clamp(aim.y,-1,1))*Mathf.Rad2Deg*sign;
+            first.transform.localRotation=Quaternion.Euler(0,0,curl*.44f+sign*Recoil01*13);
+            second.transform.localRotation=Quaternion.Euler(0,0,curl*.32f);
             Vector3 itemPos=item.transform.localPosition;
-            float mainAlong=bow?.17f:melee?(w.Blade==CityBlade.Knife?-.26f:-.39f):
-                w.Family==CityFirearm.Pistol?-.12f:-.23f;
-            float mainLateral=melee||bow?0f:-.13f*sign;
+            // Pixel anchors relative to the centre of the authored sprite.
+            float mainAlong=size*(Grip switch
+            {
+                CityGrip.BowDraw=>5.5f/32,
+                CityGrip.KatanaTwoHand=>-9.75f/24,
+                CityGrip.HammerTwoHand=>-9/24f,
+                CityGrip.KnifeOneHand=>-6/24f,
+                CityGrip.PistolExtended=>-3.5f/24,
+                _=>-5.5f/24
+            });
+            float mainLateral=melee||bow?0f:-size*3.5f/24*sign;
             float feed=reloading&&!bow?Mathf.Sin(reload*Mathf.PI):0;
             float pump=w.Family==CityFirearm.Shotgun ? .12f*Mathf.Sin(Mathf.PI*Mathf.Clamp01((age-.08f)/.32f)):0;
-            float supportAlong=bow?size*(-.08f-.375f*w.DrawStrength):melee?
-                (w.Blade==CityBlade.Hammer?-.04f:-.215f):Mathf.Lerp(.20f-pump,.015f,feed);
-            float supportLateral=melee||bow?0:-(.08f+.32f*feed)*sign;
+            float stringX=age<.13f||w.State.Magazine==0?13:13-3*Mathf.RoundToInt(w.DrawStrength*4);
+            float supportAlong=bow?size*(stringX-15.5f)/32:melee?
+                (w.Blade==CityBlade.Hammer?-.09f:-.233f):Mathf.Lerp(
+                    (w.Family==CityFirearm.SubmachineGun?.145f:.207f)-pump,.015f,feed);
+            float supportLateral=melee||bow?0:-(.044f+.32f*feed)*sign;
             first.transform.localPosition=itemPos+rotation*new Vector3(mainAlong,mainLateral,0);
             second.transform.localPosition=itemPos+rotation*new Vector3(supportAlong,supportLateral,0);
             MainWrist=first.transform.localPosition;
@@ -266,10 +273,10 @@ namespace Game.UI
             Vector2 span=new Vector2(.27f*(1-Mathf.Abs(aim.x)),.045f*aim.x);
             ShoulderAnchor=root+span;
             SupportAnchor=root-span;
-            firing.Pose(ShoulderAnchor,MainWrist,new Vector2(.11f,-.21f),.245f,item.sortingOrder);
+            firing.Pose(ShoulderAnchor,MainWrist,new Vector2(.11f,-.21f),.285f,item.sortingOrder-1);
             if(!support)
                 second.transform.localPosition=SupportAnchor+new Vector2(-.06f,-.32f);
-            supportArm.Pose(SupportAnchor,second.transform.localPosition,new Vector2(-.11f,-.15f),.22f,item.sortingOrder-1);
+            supportArm.Pose(SupportAnchor,second.transform.localPosition,new Vector2(-.11f,-.15f),.26f,item.sortingOrder-1);
             magazine.enabled=feed>.12f;
             if(magazine.enabled)
             {
